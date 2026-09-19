@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.akhlasahmed.velora"
+    namespace = "dev.akhlasahmed.velora.flutter"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "dev.akhlasahmed.velora"
+        applicationId = "dev.akhlasahmed.velora.flutter"
         // record (mic capture) requires API 23+.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion

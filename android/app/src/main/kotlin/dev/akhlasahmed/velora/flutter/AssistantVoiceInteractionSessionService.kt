@@ -1,4 +1,4 @@
-package dev.akhlasahmed.velora
+package dev.akhlasahmed.velora.flutter
 
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
