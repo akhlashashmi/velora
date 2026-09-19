@@ -1,0 +1,117 @@
+import 'package:kido/services/gemini_live_service.dart';
+
+export 'package:kido/services/gemini_live_service.dart' show LiveCallState, TranscriptEvent;
+
+enum Speaker { user, assistant }
+
+class TranscriptEntry {
+  final Speaker speaker;
+  final String text;
+  final DateTime timestamp;
+
+  const TranscriptEntry({
+    required this.speaker,
+    required this.text,
+    required this.timestamp,
+  });
+}
+
+/// Visual phase for the glowing orb and status header.
+enum SessionPhase {
+  idle,
+  connecting,
+  listening,
+  userSpeaking,
+  thinking,
+  speaking,
+  ended,
+  error,
+}
+
+class SessionState {
+  final LiveCallState callState;
+  final bool isPlaying;
+  final bool muted;
+  final bool allowInterrupt;
+  final String userCaption;
+  final String modelCaption;
+  final String? error;
+  final String? notice;
+  final List<TranscriptEntry> transcripts;
+  final int audioBytesSent;
+  final int audioBytesReceived;
+  final DateTime? startedAt;
+
+  const SessionState({
+    this.callState = LiveCallState.disconnected,
+    this.isPlaying = false,
+    this.muted = false,
+    this.allowInterrupt = false,
+    this.userCaption = '',
+    this.modelCaption = '',
+    this.error,
+    this.notice,
+    this.transcripts = const [],
+    this.audioBytesSent = 0,
+    this.audioBytesReceived = 0,
+    this.startedAt,
+  });
+
+  bool get isSessionActive =>
+      callState != LiveCallState.disconnected &&
+      callState != LiveCallState.error;
+
+  bool get isSpeaking => callState == LiveCallState.speaking || isPlaying;
+  bool get isListening => callState == LiveCallState.listening && !isPlaying;
+
+  TranscriptEntry? get lastTranscript =>
+      transcripts.isEmpty ? null : transcripts.last;
+
+  SessionPhase get phase {
+    switch (callState) {
+      case LiveCallState.disconnected:
+        return SessionPhase.idle;
+      case LiveCallState.connecting:
+      case LiveCallState.connected:
+        return SessionPhase.connecting;
+      case LiveCallState.listening:
+        return isPlaying ? SessionPhase.speaking : SessionPhase.listening;
+      case LiveCallState.speaking:
+        return SessionPhase.speaking;
+      case LiveCallState.error:
+        return SessionPhase.error;
+    }
+  }
+
+  SessionState copyWith({
+    LiveCallState? callState,
+    bool? isPlaying,
+    bool? muted,
+    bool? allowInterrupt,
+    String? userCaption,
+    String? modelCaption,
+    String? error,
+    String? notice,
+    List<TranscriptEntry>? transcripts,
+    int? audioBytesSent,
+    int? audioBytesReceived,
+    DateTime? startedAt,
+    bool clearError = false,
+    bool clearNotice = false,
+  }) {
+    return SessionState(
+      callState: callState ?? this.callState,
+      isPlaying: isPlaying ?? this.isPlaying,
+      muted: muted ?? this.muted,
+      allowInterrupt: allowInterrupt ?? this.allowInterrupt,
+      userCaption: userCaption ?? this.userCaption,
+      modelCaption: modelCaption ?? this.modelCaption,
+      error: clearError ? null : (error ?? this.error),
+      notice: clearNotice ? null : (notice ?? this.notice),
+      transcripts: transcripts ?? this.transcripts,
+      audioBytesSent: audioBytesSent ?? this.audioBytesSent,
+      audioBytesReceived: audioBytesReceived ?? this.audioBytesReceived,
+      startedAt: startedAt ?? this.startedAt,
+    );
+  }
+}

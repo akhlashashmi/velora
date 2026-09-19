@@ -1,0 +1,166 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:kido/models/app_settings.dart';
+import 'package:kido/models/persona.dart';
+import 'package:kido/services/settings_service.dart';
+
+final settingsServiceProvider = Provider<SettingsService>((ref) {
+  return SettingsService();
+});
+
+final settingsProvider =
+    NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
+
+class SettingsNotifier extends Notifier<AppSettings> {
+  @override
+  AppSettings build() {
+    _load();
+    return const AppSettings();
+  }
+
+  Future<void> _load() async {
+    final service = ref.read(settingsServiceProvider);
+    final settings = await service.loadSettings();
+    if (!ref.mounted) return;
+    state = settings;
+  }
+
+  Future<void> updateApiKey(String apiKey) async {
+    await ref.read(settingsServiceProvider).saveApiKey(apiKey);
+    if (!ref.mounted) return;
+    state = state.copyWith(apiKey: apiKey);
+  }
+
+  Future<void> updateVoiceId(String voiceId) async {
+    await ref.read(settingsServiceProvider).saveVoiceId(voiceId);
+    if (!ref.mounted) return;
+    state = state.copyWith(selectedVoiceId: voiceId);
+  }
+
+  Future<void> updateThemeMode(ThemeMode mode) async {
+    await ref.read(settingsServiceProvider).saveThemeMode(mode);
+    if (!ref.mounted) return;
+    state = state.copyWith(themeMode: mode);
+  }
+
+  Future<void> updateLanguage(String language) async {
+    await ref.read(settingsServiceProvider).saveLanguage(language);
+    if (!ref.mounted) return;
+    state = state.copyWith(language: language);
+  }
+
+  Future<void> updateSelectedPersonaId(String personaId) async {
+    final persona = Persona.getById(personaId, custom: state.customPersonas);
+    final voiceId = persona.defaultVoiceId;
+
+    await ref.read(settingsServiceProvider).saveSelectedPersonaId(personaId);
+    if (voiceId.isNotEmpty) {
+      await ref.read(settingsServiceProvider).saveVoiceId(voiceId);
+    }
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      selectedPersonaId: personaId,
+      selectedVoiceId: voiceId.isNotEmpty ? voiceId : state.selectedVoiceId,
+    );
+  }
+
+  Future<void> saveOrUpdatePersona(Persona persona) async {
+    final list = List<Persona>.from(state.customPersonas);
+    final index = list.indexWhere((p) => p.id == persona.id);
+    if (index >= 0) {
+      list[index] = persona;
+    } else {
+      list.add(persona);
+    }
+
+    await ref.read(settingsServiceProvider).saveCustomPersonas(list);
+    await ref.read(settingsServiceProvider).saveSelectedPersonaId(persona.id);
+    if (persona.defaultVoiceId.isNotEmpty) {
+      await ref.read(settingsServiceProvider).saveVoiceId(persona.defaultVoiceId);
+    }
+
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      customPersonas: list,
+      selectedPersonaId: persona.id,
+      selectedVoiceId: persona.defaultVoiceId.isNotEmpty
+          ? persona.defaultVoiceId
+          : state.selectedVoiceId,
+    );
+  }
+
+  Future<void> resetPresetToDefault(String presetId) async {
+    final list = state.customPersonas.where((p) => p.id != presetId).toList();
+    await ref.read(settingsServiceProvider).saveCustomPersonas(list);
+
+    final preset = Persona.presets.firstWhere(
+      (p) => p.id == presetId,
+      orElse: () => Persona.presets.first,
+    );
+
+    if (state.selectedPersonaId == presetId) {
+      if (preset.defaultVoiceId.isNotEmpty) {
+        await ref.read(settingsServiceProvider).saveVoiceId(preset.defaultVoiceId);
+      }
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        customPersonas: list,
+        selectedVoiceId: preset.defaultVoiceId.isNotEmpty
+            ? preset.defaultVoiceId
+            : state.selectedVoiceId,
+      );
+    } else {
+      if (!ref.mounted) return;
+      state = state.copyWith(customPersonas: list);
+    }
+  }
+
+  Future<void> addCustomPersona(Persona persona) async {
+    await saveOrUpdatePersona(persona);
+  }
+
+  Future<void> deleteCustomPersona(String personaId) async {
+    final updatedList =
+        state.customPersonas.where((p) => p.id != personaId).toList();
+    await ref.read(settingsServiceProvider).saveCustomPersonas(updatedList);
+
+    // If we deleted the currently selected one, fallback to default 'companion'
+    String newSelectedId = state.selectedPersonaId;
+    if (newSelectedId == personaId) {
+      newSelectedId = 'companion';
+      await ref.read(settingsServiceProvider).saveSelectedPersonaId(newSelectedId);
+    }
+
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      customPersonas: updatedList,
+      selectedPersonaId: newSelectedId,
+    );
+  }
+}
+
+// Convenience derived providers.
+final apiKeyProvider = Provider<String?>((ref) {
+  return ref.watch(settingsProvider).apiKey;
+});
+
+final themeModeProvider = Provider<ThemeMode>((ref) {
+  return ref.watch(settingsProvider).themeMode;
+});
+
+final selectedVoiceIdProvider = Provider<String>((ref) {
+  return ref.watch(settingsProvider).selectedVoiceId;
+});
+
+final languageProvider = Provider<String>((ref) {
+  return ref.watch(settingsProvider).language;
+});
+
+final selectedPersonaProvider = Provider<Persona>((ref) {
+  final settings = ref.watch(settingsProvider);
+  return Persona.getById(
+    settings.selectedPersonaId,
+    custom: settings.customPersonas,
+  );
+});
