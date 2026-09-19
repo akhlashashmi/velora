@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
 
-import 'package:kido/models/persona.dart';
-import 'package:kido/models/session_state.dart';
+import 'package:velora/models/persona.dart';
+import 'package:velora/models/session_state.dart';
 
 class SuggestionService {
   static const String _logName = 'SuggestionService';

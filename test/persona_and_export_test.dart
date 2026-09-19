@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kido/models/persona.dart';
-import 'package:kido/models/session_state.dart';
-import 'package:kido/models/voice_profile.dart';
-import 'package:kido/services/conversation_export_service.dart';
-import 'package:kido/services/persona_builder.dart';
+import 'package:velora/models/persona.dart';
+import 'package:velora/models/session_state.dart';
+import 'package:velora/models/voice_profile.dart';
+import 'package:velora/services/conversation_export_service.dart';
+import 'package:velora/services/persona_builder.dart';
 
 void main() {
   group('Persona & Voice Adoption', () {

@@ -4,10 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import 'package:kido/models/persona.dart';
-import 'package:kido/models/voice_profile.dart';
-import 'package:kido/providers/settings_provider.dart';
-import 'package:kido/theme/app_colors.dart';
+import 'package:velora/models/persona.dart';
+import 'package:velora/models/voice_profile.dart';
+import 'package:velora/providers/settings_provider.dart';
+import 'package:velora/theme/app_colors.dart';
 
 class PersonaSelectionScreen extends ConsumerWidget {
   const PersonaSelectionScreen({super.key});

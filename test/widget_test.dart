@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:kido/app.dart';
+import 'package:velora/app.dart';
 
 void main() {
   testWidgets('VeloApp smoke test', (WidgetTester tester) async {

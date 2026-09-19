@@ -1,5 +1,5 @@
-name: kido
-description: "Velo AI - Your AI Voice Companion powered by Gemini 3.8 Live"
+name: velora
+description: "Velora - Your AI Voice Companion powered by Gemini Live"
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -33,6 +33,24 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   build_runner: ^2.15.1
   riverpod_generator: ^4.0.9
+  flutter_launcher_icons: ^0.14.3
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/velora.png
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/velora.png"
+  min_sdk_android: 21
+  web:
+    generate: true
+    image_path: "assets/velora.png"
+  windows:
+    generate: true
+    image_path: "assets/velora.png"
+  macos:
+    generate: true
+    image_path: "assets/velora.png"

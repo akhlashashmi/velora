@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kido/models/persona.dart';
-import 'package:kido/models/session_state.dart';
-import 'package:kido/services/suggestion_service.dart';
+import 'package:velora/models/persona.dart';
+import 'package:velora/models/session_state.dart';
+import 'package:velora/services/suggestion_service.dart';
 
 void main() {
   group('SuggestionService Tests', () {

@@ -1,6 +1,6 @@
-import 'package:kido/services/gemini_live_service.dart';
+import 'package:velora/services/gemini_live_service.dart';
 
-export 'package:kido/services/gemini_live_service.dart' show LiveCallState, TranscriptEvent;
+export 'package:velora/services/gemini_live_service.dart' show LiveCallState, TranscriptEvent;
 
 enum Speaker { user, assistant }
 

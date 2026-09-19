@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 class AssistantService {
   static const MethodChannel _channel =
-      MethodChannel('dev.akhlasahmed.kido/assistant');
+      MethodChannel('dev.akhlasahmed.velora/assistant');
 
   static Future<bool> openAssistantSettings() async {
     try {

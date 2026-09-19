@@ -1,4 +1,4 @@
-# kido
+# velora
 
 A new Flutter project.
 

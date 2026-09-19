@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:kido/models/voice_profile.dart';
-import 'package:kido/providers/settings_provider.dart';
+import 'package:velora/models/voice_profile.dart';
+import 'package:velora/providers/settings_provider.dart';
 
 /// The assistant persona currently selected in Settings.
 final selectedVoiceProvider = Provider<VoiceProfile>((ref) {

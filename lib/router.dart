@@ -2,17 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:kido/screens/splash_screen.dart';
-import 'package:kido/screens/home_screen.dart';
-import 'package:kido/screens/settings_screen.dart';
-import 'package:kido/screens/api_key_screen.dart';
-import 'package:kido/screens/voice_selection_screen.dart';
-import 'package:kido/screens/theme_screen.dart';
-import 'package:kido/screens/language_selection_screen.dart';
-import 'package:kido/screens/persona_selection_screen.dart';
-import 'package:kido/screens/create_persona_screen.dart';
-import 'package:kido/screens/logs_screen.dart';
-import 'package:kido/models/persona.dart';
+import 'package:velora/screens/splash_screen.dart';
+import 'package:velora/screens/home_screen.dart';
+import 'package:velora/screens/settings_screen.dart';
+import 'package:velora/screens/api_key_screen.dart';
+import 'package:velora/screens/voice_selection_screen.dart';
+import 'package:velora/screens/theme_screen.dart';
+import 'package:velora/screens/language_selection_screen.dart';
+import 'package:velora/screens/persona_selection_screen.dart';
+import 'package:velora/screens/create_persona_screen.dart';
+import 'package:velora/screens/logs_screen.dart';
+import 'package:velora/models/persona.dart';
 
 final goRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(

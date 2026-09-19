@@ -1,6 +1,6 @@
 import 'dart:developer' as developer;
-import 'package:kido/models/voice_profile.dart';
-import 'package:kido/models/persona.dart';
+import 'package:velora/models/voice_profile.dart';
+import 'package:velora/models/persona.dart';
 
 /// Builds the system instruction for the Live session. The persona (name,
 /// pronouns, style) follows the gender of the selected assistant profile,

@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:kido/theme/app_colors.dart';
-import 'package:kido/widgets/glowing_orb.dart';
+import 'package:velora/theme/app_colors.dart';
+import 'package:velora/widgets/glowing_orb.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});

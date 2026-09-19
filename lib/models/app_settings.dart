@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:kido/models/persona.dart';
+import 'package:velora/models/persona.dart';
 
 class AppSettings {
   final String? apiKey;

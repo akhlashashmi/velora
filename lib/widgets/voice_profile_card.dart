@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:kido/theme/app_colors.dart';
-import 'package:kido/models/voice_profile.dart';
+import 'package:velora/theme/app_colors.dart';
+import 'package:velora/models/voice_profile.dart';
 
 class VoiceProfileCard extends StatelessWidget {
   final VoiceProfile profile;

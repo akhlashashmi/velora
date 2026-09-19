@@ -1,4 +1,4 @@
-package dev.akhlasahmed.kido
+package dev.akhlasahmed.velora
 
 import android.service.voice.VoiceInteractionService
 
