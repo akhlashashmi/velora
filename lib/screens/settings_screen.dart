@@ -32,41 +32,34 @@ class SettingsScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back,
-            color:
-                isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-          ),
-          onPressed: () => context.pop(),
-        ),
+        automaticallyImplyLeading: false,
         title: Text(
           'Settings',
           style: GoogleFonts.poppins(
             fontWeight: FontWeight.w600,
+            fontSize: 22,
             color:
                 isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
           ),
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
         children: [
           SettingsTile(
             icon: Icons.key,
             title: 'Gemini API Key',
             subtitle: (apiKey?.isEmpty ?? true)
-                ? 'Not configured — required for calls'
+                ? 'Not configured'
                 : apiKey!.length > 12
-                    ? '••••••••••${apiKey.substring(apiKey.length - 6)}'
+                    ? '••••••••${apiKey.substring(apiKey.length - 4)}'
                     : 'Saved',
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: () => context.push('/settings/api-key'),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           const _ConnectionTestTile(),
 
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           _sectionHeader(
             context,
             isDark,
@@ -76,19 +69,15 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 8),
           SettingsTile(
             icon: Icons.assistant_rounded,
-            title: 'Default Digital Assistant App',
-            subtitle:
-                'Tap to open Android Settings and select Velo AI instead of Gemini',
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+            title: 'Digital Assistant',
+            subtitle: 'Android Settings',
             onTap: () => AssistantService.openAssistantSettings(),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SettingsTile(
             icon: Icons.record_voice_over_rounded,
-            title: 'Voice Interruption (Barge-in)',
-            subtitle: session.allowInterrupt
-                ? 'Active — speak or tap to interrupt assistant anytime'
-                : 'Disabled — half-duplex echo protection active',
+            title: 'Voice Interruption',
+            subtitle: session.allowInterrupt ? 'Barge-in on' : 'Half-duplex',
             trailing: Switch.adaptive(
               value: session.allowInterrupt,
               activeTrackColor: AppColors.primary,
@@ -103,7 +92,7 @@ class SettingsScreen extends ConsumerWidget {
             },
           ),
           
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           _sectionHeader(
             context,
             isDark,
@@ -115,19 +104,17 @@ class SettingsScreen extends ConsumerWidget {
             icon: persona.iconData,
             title: 'Persona',
             subtitle: persona.name,
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: () => context.push('/settings/personas'),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SettingsTile(
             icon: Icons.language_rounded,
             title: 'Language',
             subtitle: language,
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: () => context.push('/settings/language'),
           ),
 
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           _sectionHeader(
             context,
             isDark,
@@ -138,7 +125,7 @@ class SettingsScreen extends ConsumerWidget {
           _GenderCard(
             context,
             title: 'Male Assistant',
-            subtitle: 'Puck, Charon, Fenrir, Orus, Iapetus',
+            subtitle: 'Puck, Charon, Fenrir...',
             isSelected: voice.gender == VoiceGender.male,
             isDark: isDark,
             icon: Icons.man_rounded,
@@ -151,11 +138,11 @@ class SettingsScreen extends ConsumerWidget {
               context.push('/settings/voice');
             },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           _GenderCard(
             context,
             title: 'Female Assistant',
-            subtitle: 'Kore, Aoede, Leda, Zephyr, Achernar',
+            subtitle: 'Kore, Aoede, Leda...',
             isSelected: voice.gender == VoiceGender.female,
             isDark: isDark,
             icon: Icons.woman_rounded,
@@ -168,17 +155,15 @@ class SettingsScreen extends ConsumerWidget {
               context.push('/settings/voice');
             },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SettingsTile(
             icon: Icons.graphic_eq_rounded,
             title: 'Current Voice',
-            subtitle:
-                '${voice.name} · ${voice.personality} · ${voice.gender == VoiceGender.female ? "Female" : "Male"}',
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+            subtitle: '${voice.name} (${voice.descriptor})',
             onTap: () => context.push('/settings/voice'),
           ),
           
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           _sectionHeader(
             context,
             isDark,
@@ -194,10 +179,9 @@ class SettingsScreen extends ConsumerWidget {
               ThemeMode.dark => 'Dark',
               ThemeMode.system => 'System',
             },
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: () => context.push('/settings/theme'),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           _sectionHeader(
             context,
             isDark,
@@ -207,9 +191,8 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 8),
           SettingsTile(
             icon: Icons.terminal_rounded,
-            title: 'Diagnostic Console & Logs',
-            subtitle: 'Real-time WebSocket events, audio stream & errors',
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+            title: 'Diagnostic Logs',
+            subtitle: 'Live events',
             onTap: () => context.push('/settings/logs'),
           ),
           const SizedBox(height: 32),
@@ -239,7 +222,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-        ].animate(interval: 40.ms).fadeIn(duration: 200.ms).slideY(begin: 0.1, duration: 250.ms, curve: Curves.easeOut),
+        ].animate(interval: 30.ms).fadeIn(duration: 180.ms).slideY(begin: 0.06, duration: 200.ms, curve: Curves.easeOut),
       ),
     );
   }
@@ -251,24 +234,24 @@ class SettingsScreen extends ConsumerWidget {
     String subtitle,
   ) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8.0),
+      padding: const EdgeInsets.symmetric(horizontal: 4.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
             style: GoogleFonts.poppins(
-              fontSize: 17,
+              fontSize: 15.5,
               fontWeight: FontWeight.w600,
               color:
                   isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 1),
           Text(
             subtitle,
             style: GoogleFonts.inter(
-              fontSize: 13,
+              fontSize: 12,
               color:
                   isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
             ),
@@ -298,7 +281,7 @@ class _ConnectionTestTileState extends ConsumerState<_ConnectionTestTile> {
       setState(() {
         _result = const ConnectionTestResult(
           false,
-          'No API key saved. Add one first.',
+          'No API key saved.',
         );
       });
       return;
@@ -324,29 +307,30 @@ class _ConnectionTestTileState extends ConsumerState<_ConnectionTestTile> {
     String? subtitle;
     Color? statusColor;
     if (_testing) {
-      subtitle = 'Contacting Google…';
+      subtitle = 'Checking Google…';
     } else if (result != null) {
-      subtitle = result.message;
+      subtitle = result.ok ? 'Google OK' : 'Failed';
       statusColor = result.ok ? AppColors.success : AppColors.error;
     }
 
     return SettingsTile(
       icon: Icons.wifi_tethering_rounded,
       title: 'Test Connection',
-      subtitle: subtitle ?? 'Verify your API key with a real request',
+      subtitle: subtitle ?? 'Verify key',
       trailing: _testing
           ? const SizedBox(
-              width: 22,
-              height: 22,
+              width: 18,
+              height: 18,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : result == null
-              ? const Icon(Icons.chevron_right, color: Colors.grey)
+              ? null
               : Icon(
                   result.ok
                       ? Icons.check_circle_rounded
                       : Icons.cancel_rounded,
                   color: statusColor,
+                  size: 20,
                 ),
       onTap: _testing ? null : _runTest,
     );
@@ -379,57 +363,64 @@ class _GenderCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkCard : AppColors.lightCard,
+            color: isDark ? AppColors.darkCard : const Color(0xFFF8FAFC),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: isSelected
                   ? AppColors.primary
                   : (isDark
                       ? AppColors.darkCardBorder
-                      : AppColors.lightCardBorder),
-              width: isSelected ? 2 : 1,
+                      : const Color(0xFFE2E8F0)),
+              width: isSelected ? 1.8 : 1.0,
             ),
           ),
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 38,
+                height: 38,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: AppColors.primaryGradient,
                 ),
-                child: Icon(icon, color: Colors.white, size: 22),
+                child: Icon(icon, color: Colors.white, size: 20),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
                       title,
-                      style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                      style: GoogleFonts.inter(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
                         color: isDark
                             ? AppColors.darkTextPrimary
                             : AppColors.lightTextPrimary,
                       ),
                     ),
-                    Text(
-                      subtitle,
-                      style: GoogleFonts.inter(
-                        fontSize: 13,
-                        color: isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.lightTextSecondary,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        subtitle,
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          color: isDark
+                              ? AppColors.darkTextSecondary
+                              : AppColors.lightTextSecondary,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 10),
               Icon(
                 isSelected
                     ? Icons.radio_button_checked
@@ -439,6 +430,7 @@ class _GenderCard extends StatelessWidget {
                     : (isDark
                         ? AppColors.darkTextSecondary
                         : AppColors.lightTextSecondary),
+                size: 20,
               ),
             ],
           ),
