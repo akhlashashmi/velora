@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:velora/models/app_settings.dart';
-import 'package:velora/models/persona.dart';
-import 'package:velora/services/settings_service.dart';
+import '../models/app_settings.dart';
+import '../models/persona.dart';
+import '../services/settings_service.dart';
 
 final settingsServiceProvider = Provider<SettingsService>((ref) {
   return SettingsService();

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:velora/theme/app_colors.dart';
+import '../theme/app_colors.dart';
 
 class MicButton extends StatefulWidget {
   final VoidCallback onPressed;

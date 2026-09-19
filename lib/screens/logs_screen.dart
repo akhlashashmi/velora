@@ -4,10 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'package:velora/models/session_state.dart';
-import 'package:velora/providers/session_provider.dart';
-import 'package:velora/services/app_logger.dart';
-import 'package:velora/theme/app_colors.dart';
+import '../models/session_state.dart';
+import '../providers/session_provider.dart';
+import '../services/app_logger.dart';
+import '../theme/app_colors.dart';
 
 class LogsScreen extends ConsumerStatefulWidget {
   const LogsScreen({super.key});

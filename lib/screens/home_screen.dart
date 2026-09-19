@@ -7,15 +7,15 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import 'package:velora/models/persona.dart';
-import 'package:velora/models/session_state.dart';
-import 'package:velora/providers/session_provider.dart';
-import 'package:velora/providers/settings_provider.dart';
-import 'package:velora/providers/voice_provider.dart';
-import 'package:velora/services/audio_service.dart';
-import 'package:velora/services/conversation_export_service.dart';
-import 'package:velora/services/suggestion_service.dart';
-import 'package:velora/theme/app_colors.dart';
+import '../models/persona.dart';
+import '../models/session_state.dart';
+import '../providers/session_provider.dart';
+import '../providers/settings_provider.dart';
+import '../providers/voice_provider.dart';
+import '../services/audio_service.dart';
+import '../services/conversation_export_service.dart';
+import '../services/suggestion_service.dart';
+import '../theme/app_colors.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});

@@ -7,7 +7,7 @@ import 'package:flutter_pcm_sound/flutter_pcm_sound.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:record/record.dart';
 
-import 'package:velora/services/app_logger.dart';
+import 'app_logger.dart';
 
 final audioServiceProvider = Provider<AudioService>((ref) {
   final service = AudioService();

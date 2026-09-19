@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:velora/theme/app_colors.dart';
+import '../theme/app_colors.dart';
 
 class AudioWaveBar extends StatefulWidget {
   final double amplitude;

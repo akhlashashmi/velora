@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:velora/models/persona.dart';
-import 'package:velora/models/session_state.dart';
-import 'package:velora/models/voice_profile.dart';
+import '../models/persona.dart';
+import '../models/session_state.dart';
+import '../models/voice_profile.dart';
 
 class ExportResult {
   final bool success;

@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:velora/models/app_settings.dart';
-import 'package:velora/models/persona.dart';
+import '../models/app_settings.dart';
+import '../models/persona.dart';
 
 class SettingsService {
   static const String _logName = 'SettingsService';

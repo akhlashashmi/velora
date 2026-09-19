@@ -7,7 +7,7 @@ import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/status.dart' as ws_status;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import 'package:velora/services/app_logger.dart';
+import 'app_logger.dart';
 
 enum LiveCallState {
   disconnected,

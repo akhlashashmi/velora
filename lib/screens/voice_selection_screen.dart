@@ -3,11 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'package:velora/models/voice_profile.dart';
-import 'package:velora/providers/settings_provider.dart';
-import 'package:velora/providers/voice_provider.dart';
-import 'package:velora/theme/app_colors.dart';
-import 'package:velora/widgets/voice_profile_card.dart';
+import '../models/voice_profile.dart';
+import '../providers/settings_provider.dart';
+import '../providers/voice_provider.dart';
+import '../theme/app_colors.dart';
+import '../widgets/voice_profile_card.dart';
 
 class VoiceSelectionScreen extends ConsumerStatefulWidget {
   const VoiceSelectionScreen({super.key});

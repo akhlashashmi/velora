@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:velora/theme/app_theme.dart';
-import 'package:velora/router.dart';
-import 'package:velora/providers/settings_provider.dart';
+import 'theme/app_theme.dart';
+import 'router.dart';
+import 'providers/settings_provider.dart';
 
 class VeloApp extends ConsumerWidget {
   const VeloApp({super.key});

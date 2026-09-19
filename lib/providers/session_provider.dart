@@ -2,13 +2,13 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import 'package:velora/models/session_state.dart';
-import 'package:velora/providers/settings_provider.dart';
-import 'package:velora/providers/voice_provider.dart';
-import 'package:velora/services/app_logger.dart';
-import 'package:velora/services/audio_service.dart';
-import 'package:velora/services/gemini_live_service.dart';
-import 'package:velora/services/persona_builder.dart';
+import '../models/session_state.dart';
+import 'settings_provider.dart';
+import 'voice_provider.dart';
+import '../services/app_logger.dart';
+import '../services/audio_service.dart';
+import '../services/gemini_live_service.dart';
+import '../services/persona_builder.dart';
 
 final sessionProvider = NotifierProvider<SessionNotifier, SessionState>(() {
   return SessionNotifier();

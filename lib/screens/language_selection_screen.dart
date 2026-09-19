@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'package:velora/providers/settings_provider.dart';
-import 'package:velora/theme/app_colors.dart';
+import '../providers/settings_provider.dart';
+import '../theme/app_colors.dart';
 
 class LanguageSelectionScreen extends ConsumerWidget {
   const LanguageSelectionScreen({super.key});

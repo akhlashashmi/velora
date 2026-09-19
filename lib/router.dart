@@ -2,17 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:velora/screens/splash_screen.dart';
-import 'package:velora/screens/home_screen.dart';
-import 'package:velora/screens/settings_screen.dart';
-import 'package:velora/screens/api_key_screen.dart';
-import 'package:velora/screens/voice_selection_screen.dart';
-import 'package:velora/screens/theme_screen.dart';
-import 'package:velora/screens/language_selection_screen.dart';
-import 'package:velora/screens/persona_selection_screen.dart';
-import 'package:velora/screens/create_persona_screen.dart';
-import 'package:velora/screens/logs_screen.dart';
-import 'package:velora/models/persona.dart';
+import 'screens/splash_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/settings_screen.dart';
+import 'screens/api_key_screen.dart';
+import 'screens/voice_selection_screen.dart';
+import 'screens/theme_screen.dart';
+import 'screens/language_selection_screen.dart';
+import 'screens/persona_selection_screen.dart';
+import 'screens/create_persona_screen.dart';
+import 'screens/logs_screen.dart';
+import 'models/persona.dart';
 
 final goRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(

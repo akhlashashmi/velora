@@ -4,13 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import 'package:velora/models/voice_profile.dart';
-import 'package:velora/providers/settings_provider.dart';
-import 'package:velora/providers/voice_provider.dart';
-import 'package:velora/services/assistant_service.dart';
-import 'package:velora/services/gemini_api_checker.dart';
-import 'package:velora/theme/app_colors.dart';
-import 'package:velora/widgets/settings_tile.dart';
+import '../models/voice_profile.dart';
+import '../providers/settings_provider.dart';
+import '../providers/voice_provider.dart';
+import '../services/assistant_service.dart';
+import '../services/gemini_api_checker.dart';
+import '../theme/app_colors.dart';
+import '../widgets/settings_tile.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
