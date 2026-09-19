@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -62,6 +63,11 @@ class SessionNotifier extends Notifier<SessionState> {
       gemini.onInterrupted.listen((_) {
         unawaited(_audio.clearBuffer());
         _newTurnPending = true;
+        unawaited(HapticFeedback.lightImpact());
+        state = state.copyWith(
+          isPlaying: false,
+          callState: LiveCallState.listening,
+        );
       }),
     );
 
@@ -180,6 +186,10 @@ class SessionNotifier extends Notifier<SessionState> {
       _wireGemini(gemini);
 
       await gemini.connect();
+      if (state.callState == LiveCallState.disconnected) {
+        await gemini.disconnect();
+        return;
+      }
       if (gemini.currentState == LiveCallState.error) {
         state = state.copyWith(
           callState: LiveCallState.error,
@@ -193,6 +203,11 @@ class SessionNotifier extends Notifier<SessionState> {
         try {
           await gemini.onSetupComplete.first.timeout(const Duration(seconds: 10));
         } catch (_) {}
+      }
+
+      if (state.callState == LiveCallState.disconnected) {
+        await gemini.disconnect();
+        return;
       }
 
       // Trigger the assistant to greet the user first in their specific persona role
@@ -277,6 +292,22 @@ class SessionNotifier extends Notifier<SessionState> {
       modelCaption: '',
     );
     _newTurnPending = true;
+  }
+
+  /// Manually interrupts the assistant mid-talking (tap on orb or mic).
+  /// Instantly resets local playback buffers, halts the server turn,
+  /// triggers haptic feedback, and transitions UI to listening state.
+  Future<void> interruptAssistant() async {
+    if (!state.isSessionActive) return;
+    AppLogger.log('Session', 'Manual interruption triggered by user.');
+    unawaited(HapticFeedback.mediumImpact());
+    _newTurnPending = true;
+    await _audio.clearBuffer();
+    _gemini?.sendActivityStart();
+    state = state.copyWith(
+      isPlaying: false,
+      callState: LiveCallState.listening,
+    );
   }
 
   void setAllowInterrupt(bool value) {

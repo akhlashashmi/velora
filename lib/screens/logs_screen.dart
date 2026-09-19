@@ -8,6 +8,7 @@ import '../models/session_state.dart';
 import '../providers/session_provider.dart';
 import '../services/app_logger.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_snackbar.dart';
 
 class LogsScreen extends ConsumerStatefulWidget {
   const LogsScreen({super.key});
@@ -63,9 +64,7 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
             color: const Color(0xFF94A3B8),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: AppLogger.logs.join('\n')));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('All logs copied to clipboard')),
-              );
+              AppSnackbar.showSuccess(context, 'All logs copied to clipboard.');
             },
           ),
           IconButton(
@@ -75,9 +74,7 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
             onPressed: () {
               AppLogger.clear();
               setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Logs cleared')),
-              );
+              AppSnackbar.showSuccess(context, 'Logs cleared.');
             },
           ),
           IconButton(

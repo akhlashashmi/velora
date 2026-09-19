@@ -73,6 +73,7 @@ class GeminiLiveService {
 
   LiveCallState _currentState = LiveCallState.disconnected;
   bool _isSetupComplete = false;
+  bool _isInterruptedTurn = false;
   bool _wantsConnection = false;
   bool _disposed = false;
   int _generation = 0;
@@ -104,8 +105,8 @@ class GeminiLiveService {
     this.voiceName = 'Puck',
     this.systemPrompt = defaultSystemPrompt,
     this.enableTranscription = true,
-    this.silenceDurationMs = 700,
-    this.prefixPaddingMs = 100,
+    this.silenceDurationMs = 500,
+    this.prefixPaddingMs = 40,
   });
 
   void _setState(LiveCallState state) {
@@ -341,9 +342,12 @@ class GeminiLiveService {
       'realtimeInputConfig': <String, dynamic>{
         'automaticActivityDetection': <String, dynamic>{
           'disabled': false,
+          'startOfSpeechSensitivity': 'START_SENSITIVITY_HIGH',
+          'endOfSpeechSensitivity': 'END_SENSITIVITY_LOW',
           'silenceDurationMs': silenceDurationMs,
           'prefixPaddingMs': prefixPaddingMs,
         },
+        'activityHandling': 'START_OF_ACTIVITY_INTERRUPTS',
       },
       'contextWindowCompression': <String, dynamic>{
         'slidingWindow': <String, dynamic>{},
@@ -406,6 +410,22 @@ class GeminiLiveService {
     });
   }
 
+  /// Manually signals to the server that user activity (voice or tap) has begun.
+  /// When activityHandling is START_OF_ACTIVITY_INTERRUPTS, the server cancels
+  /// current model generation and halts outgoing audio immediately.
+  void sendActivityStart() {
+    if (!_isSetupComplete) return;
+    _isInterruptedTurn = true;
+    _interruptionController.add(null);
+    _setState(LiveCallState.listening);
+    AppLogger.log('GeminiLive', 'Sending activityStart (manual interrupt signal).');
+    _sendJson(<String, dynamic>{
+      'realtimeInput': <String, dynamic>{
+        'activityStart': <String, dynamic>{},
+      },
+    });
+  }
+
   /// Sends a text prompt (documented `realtimeInput.text` path).
   void sendText(String text) {
     if (!_isSetupComplete) {
@@ -416,6 +436,7 @@ class GeminiLiveService {
       );
       return;
     }
+    _isInterruptedTurn = false;
     AppLogger.log('GeminiLive', 'Sending text: "$text"');
     _sendJson(<String, dynamic>{
       'realtimeInput': <String, dynamic>{'text': text},
@@ -522,6 +543,7 @@ class GeminiLiveService {
     final bool interrupted = content['interrupted'] == true;
 
     if (interrupted) {
+      _isInterruptedTurn = true;
       AppLogger.log(
         'GeminiLive',
         'Interrupted by user speech - clearing playback queue.',
@@ -550,7 +572,8 @@ class GeminiLiveService {
     }
 
     final dynamic modelTurn = content['modelTurn'];
-    if (!interrupted && modelTurn is Map) {
+    // If turn was interrupted, discard any remaining or in-flight model audio chunks
+    if (!interrupted && !_isInterruptedTurn && modelTurn is Map) {
       final dynamic parts = modelTurn['parts'];
       if (parts is List) {
         for (final dynamic part in parts) {
@@ -579,6 +602,7 @@ class GeminiLiveService {
     }
 
     if (content['turnComplete'] == true) {
+      _isInterruptedTurn = false;
       _flushTurnLog('Turn complete');
       _turnCompleteController.add(null);
       _setState(LiveCallState.listening);

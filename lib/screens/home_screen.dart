@@ -14,8 +14,10 @@ import '../providers/settings_provider.dart';
 import '../providers/voice_provider.dart';
 import '../services/audio_service.dart';
 import '../services/conversation_export_service.dart';
+import '../services/error_service.dart';
 import '../services/suggestion_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_snackbar.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -28,6 +30,23 @@ class HomeScreen extends ConsumerWidget {
 
     final bool isSpeaking = session.isSpeaking;
     final bool isConnected = session.isSessionActive;
+
+    // Listen for live call errors and display human-friendly snackbars
+    ref.listen<SessionState>(sessionProvider, (prev, next) {
+      if (next.callState == LiveCallState.error &&
+          next.error != null &&
+          next.error!.isNotEmpty &&
+          next.error != prev?.error) {
+        final isApiKeyIssue = next.error!.toLowerCase().contains('api key');
+        ErrorService.handleError(
+          next.error!,
+          source: 'LiveCall',
+          context: context,
+          actionLabel: isApiKeyIssue ? 'Enter Key' : null,
+          onAction: isApiKeyIssue ? () => context.push('/settings/api-key') : null,
+        );
+      }
+    });
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF040407) : AppColors.lightBackground,
@@ -65,7 +84,7 @@ class HomeScreen extends ConsumerWidget {
 
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
               child: Column(
                 children: [
                   // Top Bar
@@ -118,6 +137,23 @@ class HomeScreen extends ConsumerWidget {
       builder: (sheetContext) => const _TextInputSheet(),
     );
   }
+}
+
+/// Helper that verifies the Gemini API key exists before attempting a call.
+/// If missing, leads the user directly to the API key settings screen.
+bool _ensureApiKey(BuildContext context, WidgetRef ref) {
+  final apiKey = (ref.read(apiKeyProvider) ?? '').trim();
+  if (apiKey.isEmpty) {
+    HapticFeedback.mediumImpact();
+    AppSnackbar.showError(
+      context,
+      'Gemini API key is required to start a call.',
+      actionLabel: 'Enter Key',
+      onAction: () => context.push('/settings/api-key'),
+    );
+    return false;
+  }
+  return true;
 }
 
 class _TextInputSheet extends ConsumerStatefulWidget {
@@ -177,6 +213,7 @@ class _TextInputSheetState extends ConsumerState<_TextInputSheet> {
     final notifier = ref.read(sessionProvider.notifier);
     final session = ref.read(sessionProvider);
     if (!session.isSessionActive) {
+      if (!_ensureApiKey(context, ref)) return;
       await notifier.startCall();
     }
     notifier.sendText(clean);
@@ -387,13 +424,7 @@ class _TopBar extends ConsumerWidget {
     HapticFeedback.lightImpact();
     final session = ref.read(sessionProvider);
     if (session.transcripts.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No conversation to export yet. Start chatting first!'),
-          backgroundColor: Color(0xFF64748B),
-          duration: Duration(seconds: 2),
-        ),
-      );
+      AppSnackbar.showInfo(context, 'No conversation to export yet. Start chatting first!');
       return;
     }
 
@@ -412,21 +443,15 @@ class _TopBar extends ConsumerWidget {
     if (!context.mounted) return;
 
     if (result.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Exported ${result.turnCount} turns to ${result.filePath ?? "Downloads"} & copied Markdown to clipboard!',
-          ),
-          backgroundColor: const Color(0xFF10B981),
-          duration: const Duration(seconds: 4),
-        ),
+      AppSnackbar.showSuccess(
+        context,
+        'Exported ${result.turnCount} turns & copied Markdown to clipboard!',
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result.error ?? 'Export failed.'),
-          backgroundColor: const Color(0xFFEF4444),
-        ),
+      ErrorService.handleError(
+        result.error ?? 'Export failed.',
+        source: 'Export',
+        context: context,
       );
     }
   }
@@ -435,24 +460,12 @@ class _TopBar extends ConsumerWidget {
     HapticFeedback.lightImpact();
     final session = ref.read(sessionProvider);
     if (session.transcripts.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No conversation to clear.'),
-          backgroundColor: Color(0xFF64748B),
-          duration: Duration(seconds: 2),
-        ),
-      );
+      AppSnackbar.showInfo(context, 'No conversation to clear.');
       return;
     }
 
     ref.read(sessionProvider.notifier).clearChat();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Chat history cleared.'),
-        backgroundColor: Color(0xFF3B82F6),
-        duration: Duration(seconds: 2),
-      ),
-    );
+    AppSnackbar.showSuccess(context, 'Chat history cleared.');
   }
 
   @override
@@ -654,7 +667,7 @@ class _ConversationCanvas extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Tap the mic to speak or use the keyboard to type',
+              'Tap the mic to start a live voice conversation',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(
                 fontSize: 13.5,
@@ -692,7 +705,7 @@ class _ConversationCanvas extends ConsumerWidget {
       child: ListView.builder(
         reverse: true, // Anchor latest turn to bottom
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
+        padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 8.0),
         itemCount: entries.length,
         itemBuilder: (context, index) {
           final entry = entries[entries.length - 1 - index];
@@ -774,7 +787,7 @@ class _ConversationCanvas extends ConsumerWidget {
 // Bottom Controls: Keyboard, Glowing Mic, End/Start
 // -----------------------------------------------------------------------------
 
-class _BottomControls extends ConsumerWidget {
+class _BottomControls extends ConsumerStatefulWidget {
   final SessionState session;
   final bool isConnected;
   final ValueListenable<double>? audioLevelNotifier;
@@ -790,70 +803,203 @@ class _BottomControls extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_BottomControls> createState() => _BottomControlsState();
+}
+
+class _BottomControlsState extends ConsumerState<_BottomControls>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _spreadController;
+  late Animation<double> _slideAnimation;
+  late Animation<double> _scaleAnimation;
+  late Animation<double> _fadeAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    final bool isExpanded = widget.session.isSessionActive ||
+        widget.session.callState == LiveCallState.connecting;
+
+    _spreadController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 440),
+      value: isExpanded ? 1.0 : 0.0,
+    );
+
+    _slideAnimation = CurvedAnimation(
+      parent: _spreadController,
+      curve: Curves.easeOutBack,
+      reverseCurve: Curves.easeInCubic,
+    );
+
+    _scaleAnimation = CurvedAnimation(
+      parent: _spreadController,
+      curve: const Interval(0.0, 0.90, curve: Curves.easeOutBack),
+      reverseCurve: const Interval(0.1, 1.0, curve: Curves.easeInBack),
+    );
+
+    _fadeAnimation = CurvedAnimation(
+      parent: _spreadController,
+      curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeIn),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _BottomControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final wasExpanded = oldWidget.session.isSessionActive ||
+        oldWidget.session.callState == LiveCallState.connecting;
+    final isExpanded = widget.session.isSessionActive ||
+        widget.session.callState == LiveCallState.connecting;
+
+    if (isExpanded != wasExpanded) {
+      if (isExpanded) {
+        _spreadController.forward();
+      } else {
+        _spreadController.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _spreadController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final notifier = ref.read(sessionProvider.notifier);
-    final isConnecting = session.callState == LiveCallState.connecting;
+    final isConnecting = widget.session.callState == LiveCallState.connecting;
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        // Left: Keyboard text input button
-        _ControlCircleButton(
-          icon: Icons.keyboard_rounded,
-          tooltip: 'Type message',
-          onPressed: onKeyboardTap,
-          size: 54,
-          color: isDark ? const Color(0xFF0C0E17) : const Color(0xFFFFFFFF),
-          iconColor: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-          borderColor: isDark ? const Color(0xFF1E2235) : const Color(0xFFE2E8F0),
-        ),
+    return SizedBox(
+      width: double.infinity,
+      height: 104,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final double totalWidth = constraints.maxWidth;
+          final double centerX = totalWidth / 2;
+          const double centerY = 52.0;
 
-        // Center: Glowing Mic Button
-        _GlowingCenterMic(
-          callState: session.callState,
-          isMuted: session.muted,
-          isActive: isConnected,
-          isSpeaking: session.isPlaying,
-          audioLevelNotifier: audioLevelNotifier,
-          isDark: isDark,
-          onTap: () {
-            if (isConnecting) {
-              notifier.endCall();
-            } else if (session.callState == LiveCallState.error) {
-              notifier.startCall();
-            } else if (isConnected) {
-              notifier.toggleMute();
-            } else {
-              notifier.startCall();
-            }
-          },
-        ),
+          // Target distance between center mic and side buttons
+          final double maxSpreadDistance = totalWidth < 340 ? 92.0 : 108.0;
+          const double buttonRadius = 27.0; // 54 / 2
+          const double micRadius = 52.0;    // 104 / 2
 
-        // Right: Phone call button to start call or end call if active/connecting
-        _ControlCircleButton(
-          icon: (isConnected || isConnecting)
-              ? Icons.call_end_rounded
-              : Icons.call_rounded,
-          tooltip: (isConnected || isConnecting) ? 'End call' : 'Start call',
-          color: (isConnected || isConnecting)
-              ? (isDark ? const Color(0xFF271015) : const Color(0xFFFEE2E2))
-              : (isDark ? const Color(0xFF0D2319) : const Color(0xFFDCFCE7)),
-          iconColor: (isConnected || isConnecting)
-              ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626))
-              : (isDark ? const Color(0xFF34D399) : const Color(0xFF16A34A)),
-          borderColor: (isConnected || isConnecting)
-              ? (isDark ? const Color(0xFF5B1E28) : const Color(0xFFFCA5A5))
-              : (isDark ? const Color(0xFF164E3A) : const Color(0xFF86EFAC)),
-          onPressed: () {
-            if (isConnected || isConnecting) {
-              notifier.endCall();
-            } else {
-              notifier.startCall();
-            }
-          },
-          size: 54,
-        ),
-      ],
+          return AnimatedBuilder(
+            animation: _spreadController,
+            builder: (context, child) {
+              final double spread = _slideAnimation.value;
+              final double scale = _scaleAnimation.value.clamp(0.0, 1.20);
+              final double opacity = _fadeAnimation.value.clamp(0.0, 1.0);
+              final bool isVisible = _spreadController.value > 0.005;
+              final double distance = maxSpreadDistance * spread;
+
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // 1. Left: Keyboard text input button (Positioned physically on left)
+                  if (isVisible)
+                    Positioned(
+                      left: centerX - distance - buttonRadius,
+                      top: centerY - buttonRadius,
+                      width: 54,
+                      height: 54,
+                      child: Opacity(
+                        opacity: opacity,
+                        child: Transform.scale(
+                          scale: scale,
+                          child: IgnorePointer(
+                            ignoring: _spreadController.value < 0.25,
+                            child: _ControlCircleButton(
+                              icon: Icons.keyboard_rounded,
+                              tooltip: 'Type message',
+                              onPressed: widget.onKeyboardTap,
+                              size: 54,
+                              color: widget.isDark
+                                  ? const Color(0xFF0C0E17)
+                                  : const Color(0xFFFFFFFF),
+                              iconColor: widget.isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF475569),
+                              borderColor: widget.isDark
+                                  ? const Color(0xFF1E2235)
+                                  : const Color(0xFFE2E8F0),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // 2. Right: Phone call end button (Positioned physically on right)
+                  if (isVisible)
+                    Positioned(
+                      left: centerX + distance - buttonRadius,
+                      top: centerY - buttonRadius,
+                      width: 54,
+                      height: 54,
+                      child: Opacity(
+                        opacity: opacity,
+                        child: Transform.scale(
+                          scale: scale,
+                          child: IgnorePointer(
+                            ignoring: _spreadController.value < 0.25,
+                            child: _ControlCircleButton(
+                              icon: Icons.call_end_rounded,
+                              tooltip: 'End call',
+                              color: widget.isDark
+                                  ? const Color(0xFF271015)
+                                  : const Color(0xFFFEE2E2),
+                              iconColor: widget.isDark
+                                  ? const Color(0xFFF87171)
+                                  : const Color(0xFFDC2626),
+                              borderColor: widget.isDark
+                                  ? const Color(0xFF5B1E28)
+                                  : const Color(0xFFFCA5A5),
+                              onPressed: () {
+                                notifier.endCall();
+                              },
+                              size: 54,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // 3. Center: Glowing Mic Button (Positioned at exact center)
+                  Positioned(
+                    left: centerX - micRadius,
+                    top: centerY - micRadius,
+                    width: 104,
+                    height: 104,
+                    child: _GlowingCenterMic(
+                      callState: widget.session.callState,
+                      isMuted: widget.session.muted,
+                      isActive: widget.isConnected,
+                      isSpeaking: widget.session.isPlaying,
+                      audioLevelNotifier: widget.audioLevelNotifier,
+                      isDark: widget.isDark,
+                      onTap: () {
+                        if (isConnecting) {
+                          notifier.endCall();
+                        } else if (widget.session.callState == LiveCallState.error) {
+                          if (!_ensureApiKey(context, ref)) return;
+                          notifier.startCall();
+                        } else if (widget.isConnected) {
+                          notifier.toggleMute();
+                        } else {
+                          if (!_ensureApiKey(context, ref)) return;
+                          notifier.startCall();
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }
@@ -1190,7 +1336,7 @@ class _GlowingCenterMicState extends State<_GlowingCenterMic>
   }
 }
 
-class _ControlCircleButton extends StatefulWidget {
+class _ControlCircleButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPressed;
   final double size;
@@ -1210,56 +1356,59 @@ class _ControlCircleButton extends StatefulWidget {
   });
 
   @override
-  State<_ControlCircleButton> createState() => _ControlCircleButtonState();
-}
-
-class _ControlCircleButtonState extends State<_ControlCircleButton> {
-  bool _isPressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) {
-        setState(() => _isPressed = false);
-        HapticFeedback.lightImpact();
-        widget.onPressed?.call();
-      },
-      onTapCancel: () => setState(() => _isPressed = false),
-      child: AnimatedScale(
-        scale: _isPressed ? 0.90 : 1.0,
-        duration: const Duration(milliseconds: 100),
-        curve: Curves.easeOutCubic,
-        child: Container(
-          width: widget.size,
-          height: widget.size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: widget.color ??
-                (isDark ? const Color(0xFF0C0E17) : const Color(0xFFFFFFFF)),
-            border: Border.all(
-              color: widget.borderColor ??
-                  (isDark ? const Color(0xFF1E2235) : const Color(0xFFE2E8F0)),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: isDark
-                    ? Colors.black.withValues(alpha: 0.35)
-                    : Colors.black.withValues(alpha: 0.08),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
+    final btnColor = color ??
+        (isDark ? const Color(0xFF0C0E17) : const Color(0xFFFFFFFF));
+    final btnBorder = borderColor ??
+        (isDark ? const Color(0xFF1E2235) : const Color(0xFFE2E8F0));
+    final btnIconColor = iconColor ??
+        (isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569));
+
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip ?? '',
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            splashColor: btnIconColor.withValues(alpha: 0.18),
+            highlightColor: btnIconColor.withValues(alpha: 0.10),
+            onTap: () {
+              HapticFeedback.lightImpact();
+              onPressed?.call();
+            },
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: btnColor,
+                border: Border.all(
+                  color: btnBorder,
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: isDark
+                        ? Colors.black.withValues(alpha: 0.35)
+                        : Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-            ],
-          ),
-          child: Center(
-            child: Icon(
-              widget.icon,
-              color: widget.iconColor ??
-                  (isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569)),
-              size: widget.size * 0.44,
+              child: Center(
+                child: Icon(
+                  icon,
+                  color: btnIconColor,
+                  size: size * 0.44,
+                ),
+              ),
             ),
           ),
         ),
@@ -1350,16 +1499,6 @@ class _HomeDrawer extends ConsumerWidget {
               ...[
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.record_voice_over_rounded, color: Color(0xFF60A5FA), size: 22),
-                  title: Text('Voice Settings', style: GoogleFonts.inter(color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary, fontSize: 15)),
-                  trailing: Icon(Icons.chevron_right_rounded, color: isDark ? Colors.white30 : Colors.black38),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    context.push('/settings/voice');
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.person_outline_rounded, color: Color(0xFFF472B6), size: 22),
                   title: Text('Persona', style: GoogleFonts.inter(color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary, fontSize: 15)),
                   trailing: Icon(Icons.chevron_right_rounded, color: isDark ? Colors.white30 : Colors.black38),
@@ -1370,12 +1509,60 @@ class _HomeDrawer extends ConsumerWidget {
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.record_voice_over_rounded, color: Color(0xFF60A5FA), size: 22),
+                  title: Text('Voice Settings', style: GoogleFonts.inter(color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary, fontSize: 15)),
+                  trailing: Icon(Icons.chevron_right_rounded, color: isDark ? Colors.white30 : Colors.black38),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    context.push('/settings/voice');
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.key_rounded, color: Color(0xFFA78BFA), size: 22),
                   title: Text('API Key', style: GoogleFonts.inter(color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary, fontSize: 15)),
                   trailing: Icon(Icons.chevron_right_rounded, color: isDark ? Colors.white30 : Colors.black38),
                   onTap: () {
                     Navigator.of(context).pop();
                     context.push('/settings/api-key');
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                    color: const Color(0xFFFBBF24),
+                    size: 22,
+                  ),
+                  title: Text('Theme', style: GoogleFonts.inter(color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary, fontSize: 15)),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF161A29) : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: isDark ? const Color(0xFF262C42) : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Text(
+                          isDark ? 'Dark' : 'Light',
+                          style: GoogleFonts.inter(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.chevron_right_rounded, color: isDark ? Colors.white30 : Colors.black38),
+                    ],
+                  ),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    context.push('/settings/theme');
                   },
                 ),
               ].animate(interval: 40.ms).fadeIn(duration: 250.ms).slideX(begin: -0.06, duration: 250.ms),

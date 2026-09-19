@@ -46,7 +46,7 @@ class SessionState {
     this.callState = LiveCallState.disconnected,
     this.isPlaying = false,
     this.muted = false,
-    this.allowInterrupt = false,
+    this.allowInterrupt = true,
     this.userCaption = '',
     this.modelCaption = '',
     this.error,

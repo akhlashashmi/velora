@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../models/voice_profile.dart';
+import '../providers/session_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/voice_provider.dart';
 import '../services/assistant_service.dart';
@@ -22,6 +23,7 @@ class SettingsScreen extends ConsumerWidget {
     final voice = ref.watch(selectedVoiceProvider);
     final persona = ref.watch(selectedPersonaProvider);
     final language = ref.watch(languageProvider);
+    final session = ref.watch(sessionProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -79,6 +81,26 @@ class SettingsScreen extends ConsumerWidget {
                 'Tap to open Android Settings and select Velo AI instead of Gemini',
             trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: () => AssistantService.openAssistantSettings(),
+          ),
+          const SizedBox(height: 12),
+          SettingsTile(
+            icon: Icons.record_voice_over_rounded,
+            title: 'Voice Interruption (Barge-in)',
+            subtitle: session.allowInterrupt
+                ? 'Active — speak or tap to interrupt assistant anytime'
+                : 'Disabled — half-duplex echo protection active',
+            trailing: Switch.adaptive(
+              value: session.allowInterrupt,
+              activeTrackColor: AppColors.primary,
+              onChanged: (val) {
+                ref.read(sessionProvider.notifier).setAllowInterrupt(val);
+              },
+            ),
+            onTap: () {
+              ref
+                  .read(sessionProvider.notifier)
+                  .setAllowInterrupt(!session.allowInterrupt);
+            },
           ),
           
           const SizedBox(height: 28),
@@ -151,7 +173,7 @@ class SettingsScreen extends ConsumerWidget {
             icon: Icons.graphic_eq_rounded,
             title: 'Current Voice',
             subtitle:
-                '${voice.name} · ${voice.personality} · Gemini "${voice.geminiVoiceName}"',
+                '${voice.name} · ${voice.personality} · ${voice.gender == VoiceGender.female ? "Female" : "Male"}',
             trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: () => context.push('/settings/voice'),
           ),

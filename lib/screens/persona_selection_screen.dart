@@ -203,37 +203,56 @@ class _PersonaCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.all(14),
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkCard : AppColors.lightCard,
-            borderRadius: BorderRadius.circular(16),
+            color: isDark ? AppColors.darkCard : const Color(0xFFFFFFFF),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: isSelected
                   ? AppColors.primary
                   : (isDark
                       ? AppColors.darkCardBorder
                       : AppColors.lightCardBorder),
-              width: isSelected ? 2 : 1,
+              width: isSelected ? 1.8 : 1,
             ),
+            boxShadow: [
+              if (isSelected)
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.16),
+                  blurRadius: 8.0,
+                  offset: const Offset(0, 2),
+                )
+              else if (!isDark)
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 6.0,
+                  offset: const Offset(0, 2),
+                ),
+            ],
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              // Compact persona icon
               Container(
-                width: 44,
-                height: 44,
+                width: 38,
+                height: 38,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: AppColors.primaryGradient,
                 ),
-                child: Icon(persona.iconData, color: Colors.white, size: 22),
+                child: Icon(persona.iconData, color: Colors.white, size: 20),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
+
+              // Title, description & voice subtitle
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
                       children: [
@@ -241,7 +260,7 @@ class _PersonaCard extends StatelessWidget {
                           child: Text(
                             persona.name,
                             style: GoogleFonts.poppins(
-                              fontSize: 15.5,
+                              fontSize: 14.5,
                               fontWeight: FontWeight.w600,
                               color: isDark
                                   ? AppColors.darkTextPrimary
@@ -250,20 +269,18 @@ class _PersonaCard extends StatelessWidget {
                           ),
                         ),
                         if (isCustomized) ...[
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
+                                horizontal: 5, vertical: 1.5),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF3B82F6).withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                  color: const Color(0xFF3B82F6), width: 0.8),
+                              color: const Color(0xFF3B82F6).withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
-                              'Edited',
+                              'Customized',
                               style: GoogleFonts.inter(
-                                fontSize: 10,
+                                fontSize: 9.5,
                                 fontWeight: FontWeight.w600,
                                 color: const Color(0xFF60A5FA),
                               ),
@@ -272,84 +289,61 @@ class _PersonaCard extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       persona.description,
                       style: GoogleFonts.inter(
-                        fontSize: 12.5,
+                        fontSize: 12.0,
                         color: isDark
                             ? AppColors.darkTextSecondary
                             : AppColors.lightTextSecondary,
-                        height: 1.3,
+                        height: 1.25,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 8),
-                    // Adopted voice chip
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF161A29)
-                            : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.graphic_eq_rounded,
+                          size: 12,
                           color: isDark
-                              ? const Color(0xFF262C42)
-                              : const Color(0xFFE2E8F0),
+                              ? const Color(0xFFA78BFA)
+                              : const Color(0xFF7C3AED),
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.graphic_eq_rounded,
-                            size: 13,
+                        const SizedBox(width: 4),
+                        Text(
+                          '${voice.name} · ${voice.gender.name}',
+                          style: GoogleFonts.inter(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
                             color: isDark
-                                ? const Color(0xFFA78BFA)
-                                : const Color(0xFF7C3AED),
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B),
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            'Voice: ${voice.name} (${voice.gender.name})',
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: isDark
-                                  ? const Color(0xFFCBD5E1)
-                                  : const Color(0xFF475569),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              Column(
+
+              // Action buttons & selection indicator
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    isSelected
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                    color: isSelected
-                        ? AppColors.primary
-                        : (isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.lightTextSecondary),
-                    size: 22,
-                  ),
-                  const SizedBox(height: 6),
                   IconButton(
                     icon: Icon(
                       Icons.edit_outlined,
-                      size: 20,
+                      size: 18,
                       color: isDark
                           ? const Color(0xFF94A3B8)
                           : const Color(0xFF64748B),
                     ),
-                    tooltip: 'Edit persona & voice',
+                    tooltip: 'Edit persona',
                     onPressed: onEdit,
                     constraints: const BoxConstraints(),
                     padding: const EdgeInsets.all(6),
@@ -358,14 +352,41 @@ class _PersonaCard extends StatelessWidget {
                     IconButton(
                       icon: const Icon(
                         Icons.delete_outline_rounded,
-                        size: 20,
-                        color: Colors.redAccent,
+                        size: 18,
+                        color: Color(0xFFEF4444),
                       ),
-                      tooltip: 'Delete custom persona',
+                      tooltip: 'Delete persona',
                       onPressed: onDelete,
                       constraints: const BoxConstraints(),
                       padding: const EdgeInsets.all(6),
                     ),
+                  const SizedBox(width: 4),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isSelected
+                          ? AppColors.primary
+                          : Colors.transparent,
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.primary
+                            : (isDark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFCBD5E1)),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: isSelected
+                        ? const Icon(
+                            Icons.check,
+                            size: 13,
+                            color: Colors.white,
+                          )
+                        : null,
+                  ),
                 ],
               ),
             ],

@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_colors.dart';
 import '../providers/settings_provider.dart';
 
+import '../widgets/app_snackbar.dart';
+
 class ApiKeyScreen extends ConsumerStatefulWidget {
   const ApiKeyScreen({super.key});
 
@@ -35,9 +37,7 @@ class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
     final url = Uri.parse('https://aistudio.google.com/apikey');
     if (!await launchUrl(url)) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open url')),
-        );
+        AppSnackbar.showError(context, 'Could not open web link.');
       }
     }
   }
@@ -138,6 +138,10 @@ class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
                 onPressed: () {
                   final key = _controller.text.trim();
                   ref.read(settingsProvider.notifier).updateApiKey(key);
+                  AppSnackbar.showSuccess(
+                    context,
+                    key.isEmpty ? 'API key removed.' : 'API key saved successfully.',
+                  );
                   context.pop();
                 },
                 style: ElevatedButton.styleFrom(

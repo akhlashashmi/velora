@@ -22,8 +22,8 @@ class AudioService {
   static const int _captureFrameBytes = 1280; // 40 ms of 16 kHz mono PCM16
 
   /// Extra time the mic stays closed after the last queued audio finished, so
-  /// the room's echo tail is not picked up either.
-  static const Duration _echoTail = Duration(milliseconds: 500);
+  /// Extra time the mic stays closed after the last queued audio finished in half-duplex mode.
+  static const Duration _echoTail = Duration(milliseconds: 300);
 
   AudioRecorder? _recorder;
   StreamSubscription<Uint8List>? _recordSub;
@@ -35,10 +35,9 @@ class AudioService {
   bool _disposed = false;
   bool _gateSignalled = false;
 
-  /// false (default): half-duplex. The mic is closed while Gemini is speaking,
-  /// so it can never hear itself through the speaker.
-  /// true: the user can interrupt Gemini (use with headphones / good AEC).
-  bool allowBargeIn = false;
+  /// true (default): full-duplex barge-in. The user can interrupt Gemini mid-talking by speaking.
+  /// false: half-duplex. The mic is closed while Gemini is speaking (echo protection for legacy devices).
+  bool allowBargeIn = true;
 
   // Playback clock. Gemini streams audio faster than real time, so we track
   // how long the queued audio will keep playing on the device.
@@ -54,7 +53,6 @@ class AudioService {
 
   int? _carryByte; // keeps 16-bit samples aligned if a chunk has an odd length
   bool _flushing = false;
-  final List<Int16List> _heldWhileFlushing = <Int16List>[];
 
   bool get isMuted => _isMuted;
   bool get isAudioSupported => _audioSupported;
@@ -274,11 +272,11 @@ class AudioService {
       }
     }
 
-    _extendPlaybackClock(sampleCount);
+    // If resetting buffer during an interruption, immediately drop in-flight chunks
     if (_flushing) {
-      _heldWhileFlushing.add(pcm);
       return;
     }
+    _extendPlaybackClock(sampleCount);
     _feed(pcm);
   }
 
@@ -319,13 +317,14 @@ class AudioService {
     }
   }
 
-  /// Drops everything queued for playback (barge-in / hang up).
+  /// Drops everything queued for playback immediately (barge-in / hang up).
   Future<void> clearBuffer() async {
     if (_disposed) return;
-    AppLogger.log('AudioManager', 'Resetting PCM playback buffer.');
+    AppLogger.log('AudioManager', 'Resetting PCM playback buffer for interruption.');
     _carryByte = null;
     _playbackEnd = _clock.elapsed;
     _playbackTimer?.cancel();
+    _playbackTimer = null;
     if (isPlaying.value) isPlaying.value = false;
     audioLevel.value = 0.0;
     _decayTimer?.cancel();
@@ -343,11 +342,6 @@ class AudioService {
       AppLogger.log('AudioManager', 'Error resetting buffer: $e', isError: true);
     } finally {
       _flushing = false;
-      final held = List<Int16List>.from(_heldWhileFlushing);
-      _heldWhileFlushing.clear();
-      for (final pcm in held) {
-        _feed(pcm);
-      }
     }
   }
 

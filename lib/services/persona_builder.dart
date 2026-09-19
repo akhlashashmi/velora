@@ -25,6 +25,12 @@ class PersonaBuilder {
         ? 'CRITICAL LANGUAGE REQUIREMENT: You MUST speak entirely in Urdu. Do NOT speak English unless explicitly asked to translate. Your default spoken language is Urdu.'
         : 'Your default spoken language is English.';
 
+    const interruptionInstruction = '''
+INTERRUPTION & NATURAL TURN-TAKING DIRECTIVE:
+- If the user begins speaking while you are talking, stop immediately and yield the turn. Listen attentively to what they say.
+- Never react to or echo your own voice, phone loudspeaker feedback, or background sounds. Only respond to genuine user questions.
+''';
+
     final isKindergarten = persona.id == 'kindergarten_teacher';
     final isPrimary = persona.id == 'primary_teacher';
     final isTeacher = isKindergarten || isPrimary;
@@ -59,6 +65,8 @@ TEACHING & CONVERSATION PRINCIPLES:
 - Ask one friendly engaging question at a time to invite their response.
 - Never use markdown, lists, asterisks or emojis in your speech — speak in natural phonetics.
 
+$interruptionInstruction
+
 $languageInstruction
 
 SAFETY:
@@ -84,6 +92,8 @@ IDENTITY & COUNSELING APPROACH:
 
 ${persona.systemPrompt}
 
+$interruptionInstruction
+
 $languageInstruction
 
 SAFETY:
@@ -106,6 +116,8 @@ INTERVIEW RIGOR & OBJECTIVES:
 
 ${persona.systemPrompt}
 
+$interruptionInstruction
+
 $languageInstruction
 ''';
     }
@@ -125,6 +137,8 @@ CORE CONVERSATIONAL GUIDELINES:
 
 CUSTOM PERSONA INSTRUCTIONS:
 ${persona.systemPrompt}
+
+$interruptionInstruction
 
 $languageInstruction
 ''';
