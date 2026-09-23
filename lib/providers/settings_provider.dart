@@ -9,8 +9,9 @@ final settingsServiceProvider = Provider<SettingsService>((ref) {
   return SettingsService();
 });
 
-final settingsProvider =
-    NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
+final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(
+  SettingsNotifier.new,
+);
 
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
@@ -27,9 +28,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   Future<void> updateApiKey(String apiKey) async {
-    await ref.read(settingsServiceProvider).saveApiKey(apiKey);
+    final trimmed = apiKey.trim();
+    await ref.read(settingsServiceProvider).saveApiKey(trimmed);
     if (!ref.mounted) return;
-    state = state.copyWith(apiKey: apiKey);
+    state = state.copyWith(apiKey: trimmed);
   }
 
   Future<void> updateVoiceId(String voiceId) async {
@@ -77,7 +79,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await ref.read(settingsServiceProvider).saveCustomPersonas(list);
     await ref.read(settingsServiceProvider).saveSelectedPersonaId(persona.id);
     if (persona.defaultVoiceId.isNotEmpty) {
-      await ref.read(settingsServiceProvider).saveVoiceId(persona.defaultVoiceId);
+      await ref
+          .read(settingsServiceProvider)
+          .saveVoiceId(persona.defaultVoiceId);
     }
 
     if (!ref.mounted) return;
@@ -101,7 +105,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
     if (state.selectedPersonaId == presetId) {
       if (preset.defaultVoiceId.isNotEmpty) {
-        await ref.read(settingsServiceProvider).saveVoiceId(preset.defaultVoiceId);
+        await ref
+            .read(settingsServiceProvider)
+            .saveVoiceId(preset.defaultVoiceId);
       }
       if (!ref.mounted) return;
       state = state.copyWith(
@@ -121,15 +127,18 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   Future<void> deleteCustomPersona(String personaId) async {
-    final updatedList =
-        state.customPersonas.where((p) => p.id != personaId).toList();
+    final updatedList = state.customPersonas
+        .where((p) => p.id != personaId)
+        .toList();
     await ref.read(settingsServiceProvider).saveCustomPersonas(updatedList);
 
     // If we deleted the currently selected one, fallback to default 'companion'
     String newSelectedId = state.selectedPersonaId;
     if (newSelectedId == personaId) {
       newSelectedId = 'companion';
-      await ref.read(settingsServiceProvider).saveSelectedPersonaId(newSelectedId);
+      await ref
+          .read(settingsServiceProvider)
+          .saveSelectedPersonaId(newSelectedId);
     }
 
     if (!ref.mounted) return;

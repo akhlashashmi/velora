@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings.dart';
 import '../models/persona.dart';
@@ -14,15 +15,24 @@ class SettingsService {
   static const _selectedPersonaKey = 'selected_persona_id';
   static const _customPersonasKey = 'custom_personas';
 
+  final FlutterSecureStorage _secureStorage;
+
+  SettingsService({FlutterSecureStorage? secureStorage})
+    : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+
   Future<AppSettings> loadSettings() async {
-    developer.log('Loading app settings from SharedPreferences', name: _logName);
+    developer.log(
+      'Loading app settings (secure storage for the API key, SharedPreferences for the rest)',
+      name: _logName,
+    );
     final prefs = await SharedPreferences.getInstance();
-    final apiKey = prefs.getString(_apiKeyKey);
+    final apiKey = await _migrateLegacyApiKey(prefs);
     final voiceId = prefs.getString(_voiceIdKey) ?? 'puck';
     final themeStr = prefs.getString(_themeModeKey);
     final lang = prefs.getString(_languageKey) ?? 'English (US)';
-    final selectedPersonaId = prefs.getString(_selectedPersonaKey) ?? 'companion';
-    
+    final selectedPersonaId =
+        prefs.getString(_selectedPersonaKey) ?? 'companion';
+
     final customPersonasJsonStr = prefs.getString(_customPersonasKey);
     List<Persona> customPersonas = [];
     if (customPersonasJsonStr != null) {
@@ -30,7 +40,11 @@ class SettingsService {
         final List<dynamic> jsonList = jsonDecode(customPersonasJsonStr);
         customPersonas = jsonList.map((e) => Persona.fromJson(e)).toList();
       } catch (e) {
-        developer.log('Failed to parse custom personas', name: _logName, error: e);
+        developer.log(
+          'Failed to parse custom personas',
+          name: _logName,
+          error: e,
+        );
       }
     }
 
@@ -50,39 +64,121 @@ class SettingsService {
     );
   }
 
+  Future<String?> readApiKey() async {
+    try {
+      final key = await _secureStorage.read(key: _apiKeyKey);
+      final trimmed = key?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } catch (e) {
+      developer.log(
+        'Failed to read API key from secure storage',
+        name: _logName,
+        error: e,
+      );
+      return null;
+    }
+  }
+
   Future<void> saveApiKey(String apiKey) async {
     final trimmed = apiKey.trim();
-    developer.log('Saving updated Gemini API key to SharedPreferences', name: _logName);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_apiKeyKey, trimmed);
+    developer.log(
+      trimmed.isEmpty
+          ? 'Removing Gemini API key from secure storage'
+          : 'Saving updated Gemini API key to secure storage',
+      name: _logName,
+    );
+    try {
+      if (trimmed.isEmpty) {
+        await _secureStorage.delete(key: _apiKeyKey);
+      } else {
+        await _secureStorage.write(key: _apiKeyKey, value: trimmed);
+      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_apiKeyKey);
+    } catch (e) {
+      developer.log(
+        'Failed to store API key securely',
+        name: _logName,
+        error: e,
+      );
+    }
+  }
+
+  /// Reads the API key from secure storage, moving a key saved by older app
+  /// versions out of plaintext [SharedPreferences] so users keep their key.
+  Future<String?> _migrateLegacyApiKey(SharedPreferences prefs) async {
+    final secureKey = await readApiKey();
+    final legacyKey = prefs.getString(_apiKeyKey)?.trim();
+
+    if (legacyKey == null || legacyKey.isEmpty) return secureKey;
+
+    var migrated = false;
+    if (secureKey == null) {
+      try {
+        await _secureStorage.write(key: _apiKeyKey, value: legacyKey);
+        migrated = true;
+        developer.log(
+          'Migrated plaintext API key to secure storage',
+          name: _logName,
+        );
+      } catch (e) {
+        developer.log(
+          'Could not migrate plaintext API key',
+          name: _logName,
+          error: e,
+        );
+      }
+    }
+
+    // Only drop the plaintext copy once it is safely kept elsewhere.
+    if (secureKey != null || migrated) {
+      await prefs.remove(_apiKeyKey);
+    }
+
+    return secureKey ?? legacyKey;
   }
 
   Future<void> saveVoiceId(String voiceId) async {
-    developer.log('Saving selected voice ID "$voiceId" to SharedPreferences', name: _logName);
+    developer.log(
+      'Saving selected voice ID "$voiceId" to SharedPreferences',
+      name: _logName,
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_voiceIdKey, voiceId);
   }
 
   Future<void> saveThemeMode(ThemeMode mode) async {
-    developer.log('Saving theme mode "${mode.name}" to SharedPreferences', name: _logName);
+    developer.log(
+      'Saving theme mode "${mode.name}" to SharedPreferences',
+      name: _logName,
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_themeModeKey, mode.name);
   }
 
   Future<void> saveLanguage(String language) async {
-    developer.log('Saving language "$language" to SharedPreferences', name: _logName);
+    developer.log(
+      'Saving language "$language" to SharedPreferences',
+      name: _logName,
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_languageKey, language);
   }
-  
+
   Future<void> saveSelectedPersonaId(String personaId) async {
-    developer.log('Saving selected persona ID "$personaId" to SharedPreferences', name: _logName);
+    developer.log(
+      'Saving selected persona ID "$personaId" to SharedPreferences',
+      name: _logName,
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_selectedPersonaKey, personaId);
   }
 
   Future<void> saveCustomPersonas(List<Persona> personas) async {
-    developer.log('Saving custom personas to SharedPreferences', name: _logName);
+    developer.log(
+      'Saving custom personas to SharedPreferences',
+      name: _logName,
+    );
     final prefs = await SharedPreferences.getInstance();
     final jsonList = personas.map((p) => p.toJson()).toList();
     await prefs.setString(_customPersonasKey, jsonEncode(jsonList));
