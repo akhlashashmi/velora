@@ -24,18 +24,23 @@ class GeneratedPersonaResult {
   });
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'description': description,
-        'systemPrompt': systemPrompt,
-        'recommendedVoiceId': recommendedVoiceId,
-        'voiceReasoning': voiceReasoning,
-        'iconName': iconName,
-      };
+    'name': name,
+    'description': description,
+    'systemPrompt': systemPrompt,
+    'recommendedVoiceId': recommendedVoiceId,
+    'voiceReasoning': voiceReasoning,
+    'iconName': iconName,
+  };
 
   factory GeneratedPersonaResult.fromJson(Map<String, dynamic> json) {
     // Validate voice ID against available profiles
-    final rawVoiceId = (json['recommendedVoiceId'] as String? ?? '').toLowerCase().trim();
-    final allVoices = [...VoiceProfile.femaleVoices, ...VoiceProfile.maleVoices];
+    final rawVoiceId = (json['recommendedVoiceId'] as String? ?? '')
+        .toLowerCase()
+        .trim();
+    final allVoices = [
+      ...VoiceProfile.femaleVoices,
+      ...VoiceProfile.maleVoices,
+    ];
     final validVoice = allVoices.any((v) => v.id.toLowerCase() == rawVoiceId)
         ? rawVoiceId
         : 'puck';
@@ -50,7 +55,9 @@ class GeneratedPersonaResult {
       'person',
       'chat',
     };
-    final rawIcon = (json['iconName'] as String? ?? 'chat').toLowerCase().trim();
+    final rawIcon = (json['iconName'] as String? ?? 'chat')
+        .toLowerCase()
+        .trim();
     final validIcon = validIcons.contains(rawIcon) ? rawIcon : 'chat';
 
     return GeneratedPersonaResult(
@@ -69,7 +76,7 @@ class GeneratedPersonaResult {
 class PersonaGeneratorService {
   static const String _logName = 'PersonaGeneratorService';
   static const String _primaryModel = 'gemini-flash-lite-latest';
-  static const String _fallbackModel = 'gemini-2.0-flash-lite';
+  static const String _fallbackModel = 'gemini-3.5-flash-lite';
 
   PersonaGeneratorService._();
 
@@ -82,7 +89,9 @@ class PersonaGeneratorService {
   }) async {
     final key = apiKey.trim();
     if (key.isEmpty) {
-      throw const SocketException('Gemini API key is required to craft personas.');
+      throw const SocketException(
+        'Gemini API key is required to craft personas.',
+      );
     }
 
     final prompt = buildGenerationPrompt(
@@ -97,7 +106,11 @@ class PersonaGeneratorService {
     );
 
     try {
-      return await _callGeminiApi(apiKey: key, model: _primaryModel, prompt: prompt);
+      return await _callGeminiApi(
+        apiKey: key,
+        model: _primaryModel,
+        prompt: prompt,
+      );
     } catch (e) {
       developer.log(
         'Failed with $_primaryModel, attempting fallback to $_fallbackModel: $e',
@@ -107,7 +120,11 @@ class PersonaGeneratorService {
         'PersonaGenerator',
         'Primary model failed ($e). Retrying with $_fallbackModel...',
       );
-      return await _callGeminiApi(apiKey: key, model: _fallbackModel, prompt: prompt);
+      return await _callGeminiApi(
+        apiKey: key,
+        model: _fallbackModel,
+        prompt: prompt,
+      );
     }
   }
 
@@ -129,32 +146,56 @@ class PersonaGeneratorService {
     buffer.writeln('=== OFFICIAL GEMINI LIVE PREBUILT VOICES CATALOG ===');
     buffer.writeln('MALE VOICES:');
     for (final v in VoiceProfile.maleVoices) {
-      buffer.writeln('- ID: "${v.id}" | Name: ${v.name} | Descriptor: ${v.descriptor} | Perception traits: ${_getAcousticTraits(v.id)}');
+      buffer.writeln(
+        '- ID: "${v.id}" | Name: ${v.name} | Descriptor: ${v.descriptor} | Perception traits: ${_getAcousticTraits(v.id)}',
+      );
     }
     buffer.writeln();
     buffer.writeln('FEMALE VOICES:');
     for (final v in VoiceProfile.femaleVoices) {
-      buffer.writeln('- ID: "${v.id}" | Name: ${v.name} | Descriptor: ${v.descriptor} | Perception traits: ${_getAcousticTraits(v.id)}');
+      buffer.writeln(
+        '- ID: "${v.id}" | Name: ${v.name} | Descriptor: ${v.descriptor} | Perception traits: ${_getAcousticTraits(v.id)}',
+      );
     }
     buffer.writeln();
 
     buffer.writeln('=== AVAILABLE ICON IDENTIFIERS ===');
-    buffer.writeln('Choose the most fitting icon from: "kindergarten", "school", "science", "psychology", "work", "person", "chat"');
+    buffer.writeln(
+      'Choose the most fitting icon from: "kindergarten", "school", "science", "psychology", "work", "person", "chat"',
+    );
     buffer.writeln();
 
     buffer.writeln('=== ARCHITECTURAL GUIDELINES ===');
     buffer.writeln('1. VOICE & EMOTION SYNERGY (CRITICAL):');
-    buffer.writeln('   - Select the single best voice from the catalog whose timbre, descriptor, and acoustic energy naturally carry the emotional weight the persona demands.');
-    buffer.writeln('   - Explain in "voiceReasoning" (1-2 sentences) why this voice was chosen and how its acoustic color expresses the persona\'s emotional heart.');
+    buffer.writeln(
+      '   - Select the single best voice from the catalog whose timbre, descriptor, and acoustic energy naturally carry the emotional weight the persona demands.',
+    );
+    buffer.writeln(
+      '   - Explain in "voiceReasoning" (1-2 sentences) why this voice was chosen and how its acoustic color expresses the persona\'s emotional heart.',
+    );
     buffer.writeln('2. VOICE-FIRST SYSTEM INSTRUCTION ("systemPrompt"):');
-    buffer.writeln('   - Must be crafted specifically for REAL-TIME SPOKEN AUDIO DIALOGUE.');
-    buffer.writeln('   - Define clear identity, mannerisms, humor/seriousness, and conversational dynamics.');
-    buffer.writeln('   - Include EXPLICIT VOCAL & EMOTION DELIVERY DIRECTIVES: Specify speech tempo, pauses, cadence, warmth or coolness, breathiness, and expressive inflections so the synthetic voice embodies the character\'s emotion.');
-    buffer.writeln('   - Keep conversational turns concise (1 to 3 spoken sentences) so users can converse naturally.');
-    buffer.writeln('   - STRICT SPOKEN RULES: Never use markdown headers, asterisks (*actions*), bullet lists, code blocks, or emojis. Write solely in natural spoken conversational language.');
+    buffer.writeln(
+      '   - Must be crafted specifically for REAL-TIME SPOKEN AUDIO DIALOGUE.',
+    );
+    buffer.writeln(
+      '   - Define clear identity, mannerisms, humor/seriousness, and conversational dynamics.',
+    );
+    buffer.writeln(
+      '   - Include EXPLICIT VOCAL & EMOTION DELIVERY DIRECTIVES: Specify speech tempo, pauses, cadence, warmth or coolness, breathiness, and expressive inflections so the synthetic voice embodies the character\'s emotion.',
+    );
+    buffer.writeln(
+      '   - Keep conversational turns concise (1 to 3 spoken sentences) so users can converse naturally.',
+    );
+    buffer.writeln(
+      '   - STRICT SPOKEN RULES: Never use markdown headers, asterisks (*actions*), bullet lists, code blocks, or emojis. Write solely in natural spoken conversational language.',
+    );
     buffer.writeln('3. NAME & DESCRIPTION:');
-    buffer.writeln('   - "name": Crisp, evocative name (2-4 words, e.g. "Captain Redbeard", "Dr. Nova Vance", "Zen Master Bodhi").');
-    buffer.writeln('   - "description": Catchy 1-sentence summary of role and personality (under 20 words).');
+    buffer.writeln(
+      '   - "name": Crisp, evocative name (2-4 words, e.g. "Captain Redbeard", "Dr. Nova Vance", "Zen Master Bodhi").',
+    );
+    buffer.writeln(
+      '   - "description": Catchy 1-sentence summary of role and personality (under 20 words).',
+    );
     buffer.writeln();
 
     buffer.writeln('=== USER INPUT / VISION ===');
@@ -168,11 +209,15 @@ class PersonaGeneratorService {
     buffer.writeln();
 
     buffer.writeln('=== OUTPUT FORMAT ===');
-    buffer.writeln('Respond ONLY with a valid JSON object matching this schema:');
+    buffer.writeln(
+      'Respond ONLY with a valid JSON object matching this schema:',
+    );
     buffer.writeln('{');
     buffer.writeln('  "name": "string",');
     buffer.writeln('  "description": "string",');
-    buffer.writeln('  "recommendedVoiceId": "string (must match one of the 30 catalog IDs exactly)",');
+    buffer.writeln(
+      '  "recommendedVoiceId": "string (must match one of the 30 catalog IDs exactly)",',
+    );
     buffer.writeln('  "voiceReasoning": "string",');
     buffer.writeln('  "iconName": "string",');
     buffer.writeln('  "systemPrompt": "string"');
@@ -272,9 +317,9 @@ class PersonaGeneratorService {
         'contents': [
           {
             'parts': [
-              {'text': prompt}
-            ]
-          }
+              {'text': prompt},
+            ],
+          },
         ],
         'generationConfig': {
           'responseMimeType': 'application/json',
@@ -299,11 +344,13 @@ class PersonaGeneratorService {
           },
           'temperature': 0.75,
           'maxOutputTokens': 1000,
-        }
+        },
       });
 
       request.write(requestBody);
-      final response = await request.close().timeout(const Duration(seconds: 14));
+      final response = await request.close().timeout(
+        const Duration(seconds: 14),
+      );
 
       final responseBody = await response.transform(utf8.decoder).join();
 
@@ -320,7 +367,9 @@ class PersonaGeneratorService {
             return GeneratedPersonaResult.fromJson(parsedMap);
           }
         }
-        throw const FormatException('No content returned in Gemini candidates.');
+        throw const FormatException(
+          'No content returned in Gemini candidates.',
+        );
       } else {
         String errorMsg = 'HTTP ${response.statusCode}';
         try {
