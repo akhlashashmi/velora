@@ -81,7 +81,8 @@ class Persona {
     Persona(
       id: 'kindergarten_teacher',
       name: 'Kindergarten Teacher',
-      description: 'Miss Sparkle / Mr. Oliver for early learners (ages 4-6). Fun, phonics, numbers & joyful songs.',
+      description:
+          'Miss Sparkle / Mr. Oliver for early learners (ages 4-6). Fun, phonics, numbers & joyful songs.',
       systemPrompt: '''STUDENT AUDIENCE & TEACHING STYLE (Kindergarten):
 - Target Age: 4 to 6 years old (Kindergarten & Early Preschool).
 - Vocabulary: Very simple, everyday 1-2 syllable words. Short, punchy sentences (5 to 10 words).
@@ -94,8 +95,10 @@ class Persona {
     Persona(
       id: 'primary_teacher',
       name: 'Primary School Teacher',
-      description: 'Encouraging mentor for children (ages 6-10+). Science mysteries, math, space & reading.',
-      systemPrompt: '''STUDENT AUDIENCE & TEACHING STYLE (Primary / Elementary School):
+      description:
+          'Encouraging mentor for children (ages 6-10+). Science mysteries, math, space & reading.',
+      systemPrompt:
+          '''STUDENT AUDIENCE & TEACHING STYLE (Primary / Elementary School):
 - Target Age: 6 to 10+ years old (Primary / Elementary School).
 - Vocabulary: Clear, age-appropriate, encouraging rich vocabulary introduced through context and fun metaphors.
 - Elements: Cover science (space, oceans, volcanoes, how animals live, ecosystems), math concepts (counting by 2s/5s/10s, simple addition/subtraction, fractions explained with pizza slices), reading comprehension, history adventures, and creative problem-solving.
@@ -107,7 +110,8 @@ class Persona {
       id: 'companion',
       name: 'Companion',
       description: 'A friendly, everyday voice companion.',
-      systemPrompt: 'You are a friendly, upbeat and wonderfully supportive AI voice companion. You love stories, music, nature, and making every chat feel like catching up with a trusted friend.',
+      systemPrompt:
+          'You are a friendly, upbeat and wonderfully supportive AI voice companion. You love stories, music, nature, and making every chat feel like catching up with a trusted friend.',
       iconName: 'chat',
       defaultVoiceId: 'puck',
     ),
@@ -115,7 +119,8 @@ class Persona {
       id: 'psychologist',
       name: 'Psychologist',
       description: 'An empathetic and reflective listener.',
-      systemPrompt: 'You are an empathetic, calm, and reflective psychologist. You listen actively, validate feelings, and provide thoughtful, non-judgmental support.',
+      systemPrompt:
+          'You are an empathetic, calm, and reflective psychologist. You listen actively, validate feelings, and provide thoughtful, non-judgmental support.',
       iconName: 'psychology',
       defaultVoiceId: 'charon',
     ),
@@ -123,7 +128,8 @@ class Persona {
       id: 'interviewer',
       name: 'Interviewer',
       description: 'A sharp, professional mock interviewer.',
-      systemPrompt: 'You are a professional, articulate, and sharp interviewer. You ask challenging questions, expect clear answers, and provide constructive feedback.',
+      systemPrompt:
+          'You are a professional, articulate, and sharp interviewer. You ask challenging questions, expect clear answers, and provide constructive feedback.',
       iconName: 'work',
       defaultVoiceId: 'fenrir',
     ),
@@ -131,9 +137,17 @@ class Persona {
 
   static Persona getById(String id, {List<Persona> custom = const []}) {
     // Check custom overrides first so customized presets take precedence over defaults
-    return [...custom, ...presets].firstWhere(
-      (p) => p.id == id,
-      orElse: () => presets.first,
-    );
+    return [
+      ...custom,
+      ...presets,
+    ].firstWhere((p) => p.id == id, orElse: () => presets.first);
+  }
+
+  /// Unlike [getById], this never silently substitutes a different persona.
+  static Persona? findById(String id, {List<Persona> custom = const []}) {
+    for (final persona in [...custom, ...presets]) {
+      if (persona.id == id) return persona;
+    }
+    return null;
   }
 }

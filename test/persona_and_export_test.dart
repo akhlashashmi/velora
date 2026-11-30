@@ -161,7 +161,7 @@ void main() {
         startedAt: now,
       );
 
-      expect(md, contains('# 🎙️ Velo AI — Conversation Transcript'));
+      expect(md, contains('# 🎙️ Velora — Conversation Transcript'));
       expect(md, contains('Active Persona:** Primary School Teacher'));
       expect(md, contains('Voice Profile:** Aoede'));
       expect(md, contains('Total Dialogue Turns:** 2'));

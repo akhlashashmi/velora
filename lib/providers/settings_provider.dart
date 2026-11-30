@@ -14,9 +14,11 @@ final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(
 );
 
 class SettingsNotifier extends Notifier<AppSettings> {
+  late Future<void> ready;
+
   @override
   AppSettings build() {
-    _load();
+    ready = _load();
     return const AppSettings();
   }
 
@@ -64,6 +66,43 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(
       selectedPersonaId: personaId,
       selectedVoiceId: voiceId.isNotEmpty ? voiceId : state.selectedVoiceId,
+      clearConversationPersona: true,
+    );
+  }
+
+  /// Updates the visible persona, voice and language together after history
+  /// loading succeeds. A deleted persona remains available only to this chat.
+  Future<void> restoreConversationSettings({
+    required Persona persona,
+    required String voiceId,
+    required String language,
+  }) async {
+    await ready;
+    final service = ref.read(settingsServiceProvider);
+    final libraryPersona = Persona.findById(
+      persona.id,
+      custom: state.customPersonas,
+    );
+    await service.saveSelectedPersonaId(libraryPersona?.id ?? 'companion');
+    await service.saveVoiceId(voiceId);
+    await service.saveLanguage(language);
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      selectedPersonaId: persona.id,
+      selectedVoiceId: voiceId,
+      language: language,
+      conversationPersona: persona,
+    );
+  }
+
+  void releaseConversationPersona() {
+    final selected = Persona.findById(
+      state.selectedPersonaId,
+      custom: state.customPersonas,
+    );
+    state = state.copyWith(
+      selectedPersonaId: selected?.id ?? 'companion',
+      clearConversationPersona: true,
     );
   }
 
@@ -91,6 +130,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       selectedVoiceId: persona.defaultVoiceId.isNotEmpty
           ? persona.defaultVoiceId
           : state.selectedVoiceId,
+      clearConversationPersona: true,
     );
   }
 
@@ -115,6 +155,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
         selectedVoiceId: preset.defaultVoiceId.isNotEmpty
             ? preset.defaultVoiceId
             : state.selectedVoiceId,
+        clearConversationPersona: true,
       );
     } else {
       if (!ref.mounted) return;
@@ -168,8 +209,9 @@ final languageProvider = Provider<String>((ref) {
 
 final selectedPersonaProvider = Provider<Persona>((ref) {
   final settings = ref.watch(settingsProvider);
-  return Persona.getById(
-    settings.selectedPersonaId,
-    custom: settings.customPersonas,
-  );
+  return settings.conversationPersona ??
+      Persona.getById(
+        settings.selectedPersonaId,
+        custom: settings.customPersonas,
+      );
 });

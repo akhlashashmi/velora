@@ -1,6 +1,7 @@
 import '../services/gemini_live_service.dart';
 
-export '../services/gemini_live_service.dart' show LiveCallState, TranscriptEvent;
+export '../services/gemini_live_service.dart'
+    show LiveCallState, TranscriptEvent;
 
 enum Speaker { user, assistant }
 
@@ -41,6 +42,7 @@ class SessionState {
   final int audioBytesSent;
   final int audioBytesReceived;
   final DateTime? startedAt;
+  final int? conversationId;
 
   const SessionState({
     this.callState = LiveCallState.disconnected,
@@ -55,6 +57,7 @@ class SessionState {
     this.audioBytesSent = 0,
     this.audioBytesReceived = 0,
     this.startedAt,
+    this.conversationId,
   });
 
   bool get isSessionActive =>
@@ -96,6 +99,8 @@ class SessionState {
     int? audioBytesSent,
     int? audioBytesReceived,
     DateTime? startedAt,
+    int? conversationId,
+    bool clearConversationId = false,
     bool clearError = false,
     bool clearNotice = false,
   }) {
@@ -112,6 +117,9 @@ class SessionState {
       audioBytesSent: audioBytesSent ?? this.audioBytesSent,
       audioBytesReceived: audioBytesReceived ?? this.audioBytesReceived,
       startedAt: startedAt ?? this.startedAt,
+      conversationId: clearConversationId
+          ? null
+          : conversationId ?? this.conversationId,
     );
   }
 }

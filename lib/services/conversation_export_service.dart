@@ -38,7 +38,7 @@ class ConversationExportService {
     final durationStr = '${minutes}m ${seconds}s';
 
     final buffer = StringBuffer();
-    buffer.writeln('# 🎙️ Velo AI — Conversation Transcript');
+    buffer.writeln('# 🎙️ Velora — Conversation Transcript');
     buffer.writeln();
     buffer.writeln('> **Session Metadata**');
     buffer.writeln('> - **Date & Time:** ${_formatTimestamp(startTime)}');
@@ -83,7 +83,7 @@ class ConversationExportService {
     }
 
     buffer.writeln('---');
-    buffer.writeln('*Exported from Velo AI — Powered by Gemini 3.8 Live API*');
+    buffer.writeln('*Exported from Velora — Powered by Gemini 3.8 Live API*');
 
     return buffer.toString();
   }
@@ -121,7 +121,7 @@ class ConversationExportService {
           .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
           .replaceAll(RegExp(r'^_+|_+$'), '');
       final timestampStr = DateTime.now().millisecondsSinceEpoch;
-      final fileName = 'velo_conversation_${safePersonaName}_$timestampStr.md';
+      final fileName = 'velora_conversation_${safePersonaName}_$timestampStr.md';
       final file = File('$dirPath/$fileName');
 
       await file.writeAsString(markdown);

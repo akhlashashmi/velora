@@ -9,6 +9,10 @@ class AppSettings {
   final String selectedPersonaId;
   final List<Persona> customPersonas;
 
+  /// The saved version used by an open chat. Never added back to the library
+  /// or persisted as a custom persona when its original has been deleted.
+  final Persona? conversationPersona;
+
   const AppSettings({
     this.apiKey,
     this.selectedVoiceId = 'puck',
@@ -16,6 +20,7 @@ class AppSettings {
     this.language = 'English (US)',
     this.selectedPersonaId = 'kindergarten_teacher',
     this.customPersonas = const [],
+    this.conversationPersona,
   });
 
   AppSettings copyWith({
@@ -25,6 +30,8 @@ class AppSettings {
     String? language,
     String? selectedPersonaId,
     List<Persona>? customPersonas,
+    Persona? conversationPersona,
+    bool clearConversationPersona = false,
   }) {
     return AppSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -33,6 +40,9 @@ class AppSettings {
       language: language ?? this.language,
       selectedPersonaId: selectedPersonaId ?? this.selectedPersonaId,
       customPersonas: customPersonas ?? this.customPersonas,
+      conversationPersona: clearConversationPersona
+          ? null
+          : conversationPersona ?? this.conversationPersona,
     );
   }
 

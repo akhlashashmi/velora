@@ -25,6 +25,9 @@ dependencies:
   flutter_pcm_sound: ^3.3.3
   flutter_secure_storage: ^11.2.0
   path_provider: ^2.1.6
+  drift: ^2.35.0
+  drift_flutter: ^0.3.1
+  sqlite3_flutter_libs: ^0.6.0+eol
 
 dev_dependencies:
   flutter_test:
@@ -34,6 +37,7 @@ dev_dependencies:
   build_runner: ^2.15.1
   riverpod_generator: ^4.0.9
   flutter_launcher_icons: ^0.14.3
+  drift_dev: ^2.35.0
 
 flutter:
   uses-material-design: true
