@@ -76,11 +76,14 @@ class GeneratedPersonaResult {
 class PersonaGeneratorService {
   static const String _logName = 'PersonaGeneratorService';
   static const String _primaryModel = 'gemini-flash-lite-latest';
-  static const String _fallbackModel = 'gemini-3.5-flash-lite';
+  static const String _fallbackModel = 'gemini-4-hydrogen';
+  static const String _decisionModel = 'gemini-decision-1';
 
   PersonaGeneratorService._();
 
   /// Crafts a complete persona and emotional voice match from natural user input.
+  /// Runs `gemini-decision-1` in parallel for fast closed-set voice & icon
+  /// classification, falling back to the text model's choice if needed.
   static Future<GeneratedPersonaResult> craftPersona({
     required String apiKey,
     required String userInput,
@@ -102,11 +105,19 @@ class PersonaGeneratorService {
 
     AppLogger.log(
       'PersonaGenerator',
-      'Invoking Gemini Flash Lite for input: "$userInput"',
+      'Invoking $_primaryModel + $_decisionModel for input: "$userInput"',
     );
 
+    final decisionFuture = _decideVoiceAndIcon(
+      apiKey: key,
+      userInput: userInput,
+      existingDraftName: existingDraftName,
+      existingDraftPrompt: existingDraftPrompt,
+    );
+
+    GeneratedPersonaResult generated;
     try {
-      return await _callGeminiApi(
+      generated = await _callGeminiApi(
         apiKey: key,
         model: _primaryModel,
         prompt: prompt,
@@ -120,12 +131,24 @@ class PersonaGeneratorService {
         'PersonaGenerator',
         'Primary model failed ($e). Retrying with $_fallbackModel...',
       );
-      return await _callGeminiApi(
+      generated = await _callGeminiApi(
         apiKey: key,
         model: _fallbackModel,
         prompt: prompt,
       );
     }
+
+    final decision = await decisionFuture;
+    if (decision == null) return generated;
+
+    return GeneratedPersonaResult(
+      name: generated.name,
+      description: generated.description,
+      systemPrompt: generated.systemPrompt,
+      recommendedVoiceId: decision.voiceId ?? generated.recommendedVoiceId,
+      voiceReasoning: generated.voiceReasoning,
+      iconName: decision.iconName ?? generated.iconName,
+    );
   }
 
   /// Builds the master prompt with full 30-voice emotional catalog and guidelines.
@@ -136,7 +159,7 @@ class PersonaGeneratorService {
   }) {
     final buffer = StringBuffer();
     buffer.writeln(
-      'You are the Master Persona Architect for Velo AI, a next-generation real-time voice assistant app.',
+      'You are the Master Persona Architect for Velora, a next-generation real-time voice assistant app.',
     );
     buffer.writeln(
       'Your task is to take a user\'s vision and transform it into a deeply immersive, voice-first persona with the ideal Gemini prebuilt voice.',
@@ -257,14 +280,14 @@ class PersonaGeneratorService {
         return 'Casual, conversational, relaxed, relatable, effortless';
       case 'alnilam':
         return 'Firm, resolute, confident, focused, direct';
-      case 'pulcherrima':
-        return 'Forward, bold, assertive, daring, modern';
       case 'sadachbia':
         return 'Lively, vibrant, enthusiastic, bright, sparky';
       case 'sadaltager':
         return 'Knowledgeable, seasoned, wise, patient, venerable';
 
       // Female
+      case 'pulcherrima':
+        return 'Forward, bold, assertive, daring, modern';
       case 'zephyr':
         return 'Bright, airy, uplifting, optimistic, luminous';
       case 'kore':
@@ -384,5 +407,122 @@ class PersonaGeneratorService {
     } finally {
       client.close();
     }
+  }
+
+  static Future<({String? voiceId, String? iconName})?> _decideVoiceAndIcon({
+    required String apiKey,
+    required String userInput,
+    String? existingDraftName,
+    String? existingDraftPrompt,
+  }) async {
+    final client = HttpClient();
+    client.connectionTimeout = const Duration(seconds: 5);
+    try {
+      final uri = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/decisions?key=${Uri.encodeQueryComponent(apiKey)}',
+      );
+      final request = await client.postUrl(uri);
+      request.headers.contentType = ContentType.json;
+
+      final inputBuffer = StringBuffer(userInput.trim());
+      if (existingDraftName != null && existingDraftName.trim().isNotEmpty) {
+        inputBuffer.write('\nDraft name: ${existingDraftName.trim()}');
+      }
+      if (existingDraftPrompt != null &&
+          existingDraftPrompt.trim().isNotEmpty) {
+        inputBuffer.write('\nDraft notes: ${existingDraftPrompt.trim()}');
+      }
+
+      final payload = buildDecisionRequestPayload(inputBuffer.toString());
+      request.write(jsonEncode(payload));
+      final response = await request.close().timeout(
+        const Duration(seconds: 8),
+      );
+      if (response.statusCode != 200) return null;
+      final body = await response.transform(utf8.decoder).join();
+      return parseDecisionResponse(jsonDecode(body) as Map<String, dynamic>);
+    } catch (e) {
+      developer.log(
+        'Decision model $_decisionModel fallback: $e',
+        name: _logName,
+      );
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Builds the `gemini-decision-1` Decisions API payload for voice and icon
+  /// classification.
+  static Map<String, dynamic> buildDecisionRequestPayload(String input) {
+    final voiceCriteria = <String, String>{
+      for (final v in VoiceProfile.all)
+        v.id: '${v.gender.name} voice (${v.descriptor}): ${_getAcousticTraits(v.id)}',
+    };
+    return {
+      'model': _decisionModel,
+      'input': input,
+      'questions': {
+        'voice': {
+          'type': 'choice',
+          'instructions':
+              'Choose the single best voice ID whose gender, tone, and acoustic traits match this persona.',
+          'criteria': voiceCriteria,
+        },
+        'icon': {
+          'type': 'choice',
+          'instructions':
+              'Choose the single best icon category for this persona.',
+          'criteria': {
+            'kindergarten': 'Playful, kids, gentle caregiver, or whimsical.',
+            'school': 'Teacher, tutor, study coach, or academic mentor.',
+            'science': 'Scientist, researcher, engineer, or technical expert.',
+            'psychology': 'Therapist, mindfulness, wellness, or empathetic listener.',
+            'work': 'Career coach, executive, productivity, or business.',
+            'person': 'Character, roleplay, historical figure, or personal friend.',
+            'chat': 'General conversational companion or everyday assistant.',
+          },
+        },
+      },
+    };
+  }
+
+  /// Parses the `answers` map returned by `POST /v1beta/decisions`.
+  static ({String? voiceId, String? iconName})? parseDecisionResponse(
+    Map<String, dynamic> json,
+  ) {
+    final answers = json['answers'];
+    if (answers is! Map<String, dynamic>) return null;
+
+    final voiceChoice = (answers['voice'] as Map<String, dynamic>?)?['choice']
+        ?.toString()
+        .toLowerCase()
+        .trim();
+    final iconChoice = (answers['icon'] as Map<String, dynamic>?)?['choice']
+        ?.toString()
+        .toLowerCase()
+        .trim();
+
+    final validVoice =
+        voiceChoice != null &&
+            VoiceProfile.all.any((v) => v.id.toLowerCase() == voiceChoice)
+        ? voiceChoice
+        : null;
+    const validIcons = {
+      'kindergarten',
+      'school',
+      'science',
+      'psychology',
+      'work',
+      'person',
+      'chat',
+    };
+    final validIcon =
+        iconChoice != null && validIcons.contains(iconChoice)
+        ? iconChoice
+        : null;
+
+    if (validVoice == null && validIcon == null) return null;
+    return (voiceId: validVoice, iconName: validIcon);
   }
 }

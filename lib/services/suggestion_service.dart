@@ -53,7 +53,7 @@ class SuggestionService {
   ) {
     final buffer = StringBuffer();
     buffer.writeln(
-      'You are a suggestion generator for a live voice/chat assistant named Velo AI.',
+      'You are a suggestion generator for a live voice/chat assistant named Velora.',
     );
     buffer.writeln('Active Persona: "${persona.name}" - ${persona.description}');
     buffer.writeln('Target Language: $language');

@@ -98,4 +98,46 @@ void main() {
       expect(profile.gender, VoiceGender.male);
     });
   });
+
+  group('Gemini Decision 1 (Decisions API)', () {
+    test('Builds valid choice payload for voice and icon decisions', () {
+      final payload = PersonaGeneratorService.buildDecisionRequestPayload(
+        'Calm mindfulness coach',
+      );
+      expect(payload['model'], 'gemini-decision-1');
+      expect(payload['input'], 'Calm mindfulness coach');
+
+      final questions = payload['questions'] as Map<String, dynamic>;
+      final voiceQ = questions['voice'] as Map<String, dynamic>;
+      final iconQ = questions['icon'] as Map<String, dynamic>;
+
+      expect(voiceQ['type'], 'choice');
+      expect(iconQ['type'], 'choice');
+      expect(
+        (voiceQ['criteria'] as Map<String, dynamic>).length,
+        VoiceProfile.all.length,
+      );
+      expect((iconQ['criteria'] as Map<String, dynamic>).keys, contains('psychology'));
+    });
+
+    test('Parses valid voice and icon choices and ignores invalid ones', () {
+      final parsed = PersonaGeneratorService.parseDecisionResponse({
+        'answers': {
+          'voice': {'type': 'choice', 'choice': 'sulafat', 'confidence': 0.92},
+          'icon': {'type': 'choice', 'choice': 'psychology', 'confidence': 0.89},
+        },
+      });
+      expect(parsed, isNotNull);
+      expect(parsed!.voiceId, 'sulafat');
+      expect(parsed.iconName, 'psychology');
+
+      final invalid = PersonaGeneratorService.parseDecisionResponse({
+        'answers': {
+          'voice': {'type': 'choice', 'choice': 'unknown_voice'},
+          'icon': {'type': 'choice', 'choice': 'unknown_icon'},
+        },
+      });
+      expect(invalid, isNull);
+    });
+  });
 }
