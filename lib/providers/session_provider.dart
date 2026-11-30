@@ -114,7 +114,7 @@ class SessionNotifier extends Notifier<SessionState> {
   }
 
   void _onAudioLevelChanged() {
-    if (!_isAssistantOriginated || !state.isSessionActive) return;
+    if (_activeAssistantInvocationId == null || !state.isSessionActive) return;
     final now = DateTime.now();
     if (now.difference(_lastNativeAudioSync).inMilliseconds < 80) return;
     _lastNativeAudioSync = now;
@@ -440,9 +440,12 @@ class SessionNotifier extends Notifier<SessionState> {
   }
 
   Future<void> _stopAssistantForegroundIfNeeded() async {
-    if (!_isAssistantOriginated) return;
+    final stopForeground = _isAssistantOriginated;
+    if (!stopForeground && _activeAssistantInvocationId == null) return;
+    _pushNativeAssistantState();
     _isAssistantOriginated = false;
     _activeAssistantInvocationId = null;
+    if (!stopForeground) return;
     try {
       await ref.read(assistantForegroundStopperProvider)();
     } catch (_) {}
@@ -484,14 +487,15 @@ class SessionNotifier extends Notifier<SessionState> {
     );
   }
 
-  /// Serialized assistant invocation: ends and finalizes any active session,
-  /// clears the visible conversation context, and starts listening with the
-  /// current library persona/voice/language without an introductory greeting.
+  /// Opens an active call or starts listening with a fresh conversation.
   Future<void> startFreshAssistantChat(String invocationId) {
     if (_seenInvocationIds.contains(invocationId)) {
       return Future<void>.value();
     }
     _seenInvocationIds.add(invocationId);
+    if (state.isSessionActive && _activeAssistantInvocationId != null) {
+      return Future<void>.value();
+    }
     _latestInvocationId = invocationId;
 
     return _enqueueAssistantOp(() async {
@@ -500,10 +504,11 @@ class SessionNotifier extends Notifier<SessionState> {
       await ref.read(settingsProvider.notifier).ready;
       if (_latestInvocationId != invocationId || !ref.mounted) return;
 
-      if (state.isSessionActive || _startingCall) {
-        await endCall();
+      if (state.isSessionActive) {
+        _activeAssistantInvocationId ??= invocationId;
+        _pushNativeAssistantState();
+        return;
       }
-      if (_latestInvocationId != invocationId || !ref.mounted) return;
 
       _pendingTexts.clear();
       _releaseStoredConversation();

@@ -5,10 +5,14 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -26,6 +30,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -34,40 +39,34 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
     private var invocationId: String? = null
     private var lockedPromptActive = false
 
-    private var rootContainer: FrameLayout? = null
     private var cardView: LinearLayout? = null
-    private var statusDot: View? = null
+    private var orbView: VeloraMiniOrbView? = null
     private var personaText: TextView? = null
     private var statusText: TextView? = null
-    private var activityBarTrack: FrameLayout? = null
-    private var activityBarFill: View? = null
     private var captionScroll: ScrollView? = null
     private var userCaptionText: TextView? = null
     private var modelCaptionText: TextView? = null
     private var errorText: TextView? = null
     private var actionButton: Button? = null
-    private var muteButton: Button? = null
-    private var endButton: Button? = null
+    private var muteButton: ImageButton? = null
     private var expandButton: ImageButton? = null
     private var hideButton: ImageButton? = null
-    private var controlsRow: LinearLayout? = null
+    private var endButton: ImageButton? = null
 
     private val cardRect = Rect()
     private val locationTmp = IntArray(2)
 
     private data class Palette(
         val surface: Int,
-        val inset: Int,
+        val subtleFill: Int,
         val border: Int,
         val text: Int,
         val muted: Int,
         val accent: Int,
         val accentSurface: Int,
         val primary: Int,
-        val secondary: Int,
         val danger: Int,
         val dangerSurface: Int,
-        val success: Int,
     )
 
     private fun palette(): Palette {
@@ -75,33 +74,29 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             Configuration.UI_MODE_NIGHT_YES
         return if (dark) {
             Palette(
-                surface = Color.parseColor("#EE0F1322"),
-                inset = Color.parseColor("#1A2036"),
-                border = Color.parseColor("#2B3550"),
+                surface = Color.parseColor("#F00D0D14"),
+                subtleFill = Color.parseColor("#18FFFFFF"),
+                border = Color.parseColor("#2A2A3E"),
                 text = Color.WHITE,
-                muted = Color.parseColor("#9CAAC0"),
+                muted = Color.parseColor("#9E9EB8"),
                 accent = Color.parseColor("#A5B4FC"),
-                accentSurface = Color.parseColor("#242952"),
-                primary = Color.parseColor("#6366F1"),
-                secondary = Color.parseColor("#38BDF8"),
+                accentSurface = Color.parseColor("#266C63FF"),
+                primary = Color.parseColor("#6C63FF"),
                 danger = Color.parseColor("#FCA5A5"),
-                dangerSurface = Color.parseColor("#3B1620"),
-                success = Color.parseColor("#34D399"),
+                dangerSurface = Color.parseColor("#28FF5252"),
             )
         } else {
             Palette(
                 surface = Color.parseColor("#F7FFFFFF"),
-                inset = Color.parseColor("#F1F5F9"),
-                border = Color.parseColor("#D5DEE9"),
-                text = Color.parseColor("#171B2C"),
-                muted = Color.parseColor("#53627A"),
+                subtleFill = Color.parseColor("#0D171B2C"),
+                border = Color.parseColor("#E0E0E8"),
+                text = Color.parseColor("#1A1A2E"),
+                muted = Color.parseColor("#6B6B80"),
                 accent = Color.parseColor("#4338CA"),
-                accentSurface = Color.parseColor("#EEF0FF"),
-                primary = Color.parseColor("#4F46E5"),
-                secondary = Color.parseColor("#0284C7"),
+                accentSurface = Color.parseColor("#1F6C63FF"),
+                primary = Color.parseColor("#6C63FF"),
                 danger = Color.parseColor("#B91C1C"),
-                dangerSurface = Color.parseColor("#FEE2E2"),
-                success = Color.parseColor("#059669"),
+                dangerSurface = Color.parseColor("#1FB91C1C"),
             )
         }
     }
@@ -125,16 +120,6 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             if (strokeColor != null) {
                 setStroke(dp(strokeDp), strokeColor)
             }
-        }
-    }
-
-    private fun gradientBarBg(primary: Int, secondary: Int, radiusDp: Int): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(primary, secondary),
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radiusDp).toFloat()
         }
     }
 
@@ -184,16 +169,16 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             )
-            setPadding(dp(14), dp(8), dp(14), dp(18))
+            setPadding(dp(16), dp(8), dp(16), dp(20))
             clipChildren = false
             clipToPadding = false
         }
 
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBg(p.surface, 28, p.border, 1)
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            elevation = dp(14).toFloat()
+            background = roundedBg(p.surface, 26, p.border, 1)
+            setPadding(dp(16), dp(14), dp(14), dp(14))
+            elevation = dp(16).toFloat()
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -201,20 +186,19 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             )
         }
 
-        // Top bar: glowing status dot + persona & live status + compact Expand/Hide icon buttons
+        // Single clean header row: Mini-Orb + Persona/Status + compact action icons
         val headerRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val dot = View(ctx).apply {
-            background = roundedBg(p.accent, 99)
-            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply {
-                marginEnd = dp(10)
+        val orb = VeloraMiniOrbView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                marginEnd = dp(12)
             }
         }
-        statusDot = dot
-        headerRow.addView(dot)
+        orbView = orb
+        headerRow.addView(orb)
 
         val titleCol = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -222,9 +206,9 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
         }
 
         val persona = TextView(ctx).apply {
-            text = "Velora"
+            text = "Companion"
             setTextColor(p.text)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -244,10 +228,22 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
         titleCol.addView(status)
         headerRow.addView(titleCol)
 
+        val muteBtn = createIconButton(
+            drawable = MicIconDrawable(p.text, dp(17), muted = false),
+            fill = p.subtleFill,
+            description = "Mute microphone",
+        ) {
+            AssistantCoordinator.toggleMute(invocationId)
+        }
+        muteButton = muteBtn
+        headerRow.addView(
+            muteBtn,
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(6) },
+        )
+
         val expandBtn = createIconButton(
-            drawable = ExpandIconDrawable(p.text, dp(16)),
-            fill = p.inset,
-            border = p.border,
+            drawable = ExpandIconDrawable(p.muted, dp(15)),
+            fill = Color.TRANSPARENT,
             description = "Expand into Velora",
         ) {
             AssistantCoordinator.openMainApp(ctx, "/home")
@@ -257,56 +253,46 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
         expandButton = expandBtn
         headerRow.addView(
             expandBtn,
-            LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(8) },
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(4) },
         )
 
         val hideBtn = createIconButton(
-            drawable = CloseIconDrawable(p.muted, dp(15)),
-            fill = p.inset,
-            border = p.border,
+            drawable = ChevronDownIconDrawable(p.muted, dp(16)),
+            fill = Color.TRANSPARENT,
             description = "Hide assistant panel and continue in background",
         ) {
             hide()
         }
         hideButton = hideBtn
-        headerRow.addView(hideBtn, LinearLayout.LayoutParams(dp(38), dp(38)))
+        headerRow.addView(
+            hideBtn,
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(4) },
+        )
+
+        val endBtn = createIconButton(
+            drawable = CloseIconDrawable(p.danger, dp(14)),
+            fill = p.dangerSurface,
+            description = "End assistant session",
+        ) {
+            AssistantCoordinator.endAssistantSession(invocationId)
+            hide()
+            finish()
+        }
+        endButton = endBtn
+        headerRow.addView(endBtn, LinearLayout.LayoutParams(dp(36), dp(36)))
 
         card.addView(headerRow)
 
-        // Sleek glowing audio activity bar
-        val barTrack = FrameLayout(ctx).apply {
-            background = roundedBg(p.inset, 99)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(4),
-            ).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(10)
-            }
-        }
-        val barFill = View(ctx).apply {
-            background = gradientBarBg(p.primary, p.secondary, 99)
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-            pivotX = 0f
-            scaleX = 0.08f
-        }
-        barTrack.addView(barFill)
-        activityBarTrack = barTrack
-        activityBarFill = barFill
-        card.addView(barTrack)
-
-        // Compact scrollable captions area
+        // Caption area (hidden when empty so card stays ultra-compact)
         val scroll = ScrollView(ctx).apply {
+            visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
-                bottomMargin = dp(12)
+                topMargin = dp(10)
             }
-            isVerticalScrollBarEnabled = true
+            isVerticalScrollBarEnabled = false
         }
         val captionCol = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -318,17 +304,17 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             visibility = View.GONE
-            setPadding(0, 0, 0, dp(4))
+            setPadding(0, 0, 0, dp(3))
         }
         userCaptionText = userTv
 
         val modelTv = TextView(ctx).apply {
             setTextColor(p.text)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
-            setLineSpacing(0f, 1.2f)
+            setLineSpacing(0f, 1.25f)
             maxLines = 4
             ellipsize = TextUtils.TruncateAt.END
-            text = "Listening…"
+            visibility = View.GONE
         }
         modelCaptionText = modelTv
 
@@ -336,7 +322,7 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             setTextColor(p.danger)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             visibility = View.GONE
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(2), 0, 0)
         }
         errorText = errTv
 
@@ -347,88 +333,45 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
         captionScroll = scroll
         card.addView(scroll)
 
-        // Optional actionable setup button
-        val actionBtn = createPillButton("Open Settings", p.primary, Color.WHITE, null).apply {
+        // Optional actionable setup button (shown only on error / lock screen)
+        val actionBtn = Button(ctx).apply {
+            text = "Open Settings"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            background = roundedBg(p.primary, 99)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            minHeight = dp(40)
+            minimumHeight = dp(40)
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
-                bottomMargin = dp(8)
+                topMargin = dp(10)
             }
         }
         actionButton = actionBtn
         card.addView(actionBtn)
 
-        // Bottom controls: Mute & End
-        val bottomRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val muteBtn = createPillButton("Mute", p.inset, p.text, p.border).apply {
-            contentDescription = "Mute microphone"
-            setOnClickListener {
-                AssistantCoordinator.toggleMute(invocationId)
-            }
-        }
-        muteButton = muteBtn
-
-        val endBtn = createPillButton("End", p.dangerSurface, p.danger, null).apply {
-            contentDescription = "End assistant session"
-            setOnClickListener {
-                AssistantCoordinator.endAssistantSession(invocationId)
-                hide()
-                finish()
-            }
-        }
-        endButton = endBtn
-
-        bottomRow.addView(
-            muteBtn,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(10)
-            },
-        )
-        bottomRow.addView(
-            endBtn,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        controlsRow = bottomRow
-        card.addView(bottomRow)
-
         cardView = card
         root.addView(card)
-        rootContainer = root
         return root
     }
 
     private fun createIconButton(
         drawable: Drawable,
         fill: Int,
-        border: Int,
         description: String,
         onClick: () -> Unit,
     ): ImageButton {
         return ImageButton(ctx).apply {
             setImageDrawable(drawable)
-            background = roundedBg(fill, 99, border, 1)
+            background = roundedBg(fill, 99)
             contentDescription = description
-            scaleType = android.widget.ImageView.ScaleType.CENTER
+            scaleType = ImageView.ScaleType.CENTER
             setOnClickListener { onClick() }
-        }
-    }
-
-    private fun createPillButton(label: String, fill: Int, textColor: Int, border: Int?): Button {
-        return Button(ctx).apply {
-            text = label
-            isAllCaps = false
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            background = roundedBg(fill, 99, border, 1)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            minHeight = dp(42)
-            minimumHeight = dp(42)
         }
     }
 
@@ -463,7 +406,7 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             return
         }
         card.alpha = 0f
-        card.translationY = dp(40).toFloat()
+        card.translationY = dp(32).toFloat()
         card.scaleX = 0.96f
         card.scaleY = 0.96f
         card.animate()
@@ -471,7 +414,7 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             .translationY(0f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(260)
+            .setDuration(240)
             .setInterpolator(DecelerateInterpolator(2.0f))
             .start()
     }
@@ -488,14 +431,19 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
 
     private fun renderLockedState() {
         val p = palette()
-        personaText?.text = "Velora Assistant"
-        statusText?.text = "Device locked"
-        statusDot?.background = roundedBg(p.muted, 99)
-        activityBarTrack?.visibility = View.GONE
+        personaText?.text = "Velora"
+        statusText?.text = "Unlock to start"
+        orbView?.update(level = 0f, active = false, muted = true, reducedMotion = isReducedMotion())
+        muteButton?.visibility = View.GONE
+        expandButton?.visibility = View.GONE
+        hideButton?.visibility = View.GONE
+        captionScroll?.visibility = View.VISIBLE
         userCaptionText?.visibility = View.GONE
-        modelCaptionText?.text = "Unlock your phone to start a new voice session."
+        modelCaptionText?.apply {
+            visibility = View.VISIBLE
+            text = "Unlock your phone to start a voice session."
+        }
         errorText?.visibility = View.GONE
-        controlsRow?.visibility = View.GONE
         actionButton?.apply {
             visibility = View.VISIBLE
             text = "Close"
@@ -510,9 +458,14 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
     private fun renderState(state: AssistantPanelState) {
         if (lockedPromptActive) return
         val p = palette()
+        val reducedMotion = isReducedMotion()
+
+        muteButton?.visibility = View.VISIBLE
+        expandButton?.visibility = View.VISIBLE
+        hideButton?.visibility = View.VISIBLE
 
         personaText?.text = state.personaName
-        val statusLabel = when {
+        statusText?.text = when {
             state.callState == "error" -> "Action needed"
             state.muted -> "Muted"
             state.callState == "connecting" -> "Connecting…"
@@ -523,56 +476,31 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             state.callState == "disconnected" -> "Ended"
             else -> "Ready"
         }
-        statusText?.text = statusLabel
 
-        val dotColor = when {
-            state.callState == "error" -> p.danger
-            state.muted -> p.muted
-            state.callState == "speaking" || state.callState == "listening" -> p.success
-            else -> p.accent
-        }
-        statusDot?.background = roundedBg(dotColor, 99)
+        orbView?.update(
+            level = state.audioLevel.toFloat(),
+            active = state.active && state.callState != "error",
+            muted = state.muted,
+            reducedMotion = reducedMotion,
+        )
 
-        activityBarTrack?.visibility = if (state.callState == "error") View.GONE else View.VISIBLE
-        val targetScale = when {
-            state.muted -> 0.04f
-            state.audioLevel > 0.02 -> state.audioLevel.toFloat().coerceIn(0.08f, 1.0f)
-            state.callState == "connecting" || state.callState == "thinking" -> 0.30f
-            else -> 0.10f
-        }
-        if (isReducedMotion()) {
-            activityBarFill?.scaleX = targetScale
-        } else {
-            activityBarFill?.animate()?.scaleX(targetScale)?.setDuration(85)?.start()
-        }
+        val hasUser = state.userCaption.isNotBlank()
+        val hasModel = state.modelCaption.isNotBlank()
+        val hasError = !state.error.isNullOrBlank()
 
-        if (state.userCaption.isNotBlank()) {
-            userCaptionText?.visibility = View.VISIBLE
-            userCaptionText?.text = state.userCaption
-        } else {
-            userCaptionText?.visibility = View.GONE
+        userCaptionText?.apply {
+            visibility = if (hasUser) View.VISIBLE else View.GONE
+            if (hasUser) text = state.userCaption
         }
-
-        if (state.modelCaption.isNotBlank()) {
-            modelCaptionText?.visibility = View.VISIBLE
-            modelCaptionText?.text = state.modelCaption
-        } else if (state.error == null) {
-            modelCaptionText?.visibility = View.VISIBLE
-            modelCaptionText?.text = when (state.callState) {
-                "connecting" -> "Starting ${state.personaName}…"
-                "muted" -> "Microphone muted"
-                else -> "Speak whenever you're ready…"
-            }
-        } else {
-            modelCaptionText?.visibility = View.GONE
+        modelCaptionText?.apply {
+            visibility = if (hasModel) View.VISIBLE else View.GONE
+            if (hasModel) text = state.modelCaption
         }
-
-        if (!state.error.isNullOrBlank()) {
-            errorText?.visibility = View.VISIBLE
-            errorText?.text = state.error
-        } else {
-            errorText?.visibility = View.GONE
+        errorText?.apply {
+            visibility = if (hasError) View.VISIBLE else View.GONE
+            if (hasError) text = state.error
         }
+        captionScroll?.visibility = if (hasUser || hasModel || hasError) View.VISIBLE else View.GONE
 
         if (!state.actionLabel.isNullOrBlank()) {
             actionButton?.visibility = View.VISIBLE
@@ -592,18 +520,122 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             actionButton?.visibility = View.GONE
         }
 
-        controlsRow?.visibility = View.VISIBLE
         muteButton?.apply {
-            text = if (state.muted) "Unmute" else "Mute"
             contentDescription = if (state.muted) "Unmute microphone" else "Mute microphone"
-            background = roundedBg(
-                if (state.muted) p.accentSurface else p.inset,
-                99,
-                if (state.muted) p.accent else p.border,
-                1,
+            background = roundedBg(if (state.muted) p.accentSurface else p.subtleFill, 99)
+            setImageDrawable(
+                MicIconDrawable(
+                    if (state.muted) p.accent else p.text,
+                    dp(17),
+                    muted = state.muted,
+                ),
             )
-            setTextColor(if (state.muted) p.accent else p.text)
         }
+    }
+
+    private class VeloraMiniOrbView(context: Context) : View(context) {
+        private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var currentScale = 0.88f
+        private var isMuted = false
+        private var isActive = true
+
+        fun update(level: Float, active: Boolean, muted: Boolean, reducedMotion: Boolean) {
+            isActive = active
+            isMuted = muted
+            val target = when {
+                !active || muted -> 0.78f
+                else -> (0.85f + level.coerceIn(0f, 1f) * 0.28f).coerceIn(0.85f, 1.13f)
+            }
+            if (reducedMotion) {
+                currentScale = target
+                invalidate()
+            } else {
+                currentScale += (target - currentScale) * 0.45f
+                invalidate()
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val maxR = (minOf(width, height) / 2f)
+            val coreR = maxR * 0.56f * currentScale
+            val haloR = maxR * (if (isMuted || !isActive) 0.75f else 0.98f * currentScale)
+
+            val primary = if (isMuted || !isActive) Color.parseColor("#6B6B80") else Color.parseColor("#6C63FF")
+            val secondary = if (isMuted || !isActive) Color.parseColor("#4B4B5E") else Color.parseColor("#9D4EDD")
+            val accent = if (isMuted || !isActive) Color.parseColor("#6B6B80") else Color.parseColor("#E040FB")
+
+            haloPaint.shader = RadialGradient(
+                cx,
+                cy,
+                haloR.coerceAtLeast(1f),
+                intArrayOf(
+                    Color.argb(if (isMuted || !isActive) 35 else 95, Color.red(primary), Color.green(primary), Color.blue(primary)),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0.25f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawCircle(cx, cy, haloR, haloPaint)
+
+            corePaint.shader = LinearGradient(
+                cx - coreR,
+                cy - coreR,
+                cx + coreR,
+                cy + coreR,
+                intArrayOf(primary, secondary, accent),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawCircle(cx, cy, coreR, corePaint)
+        }
+    }
+
+    private class MicIconDrawable(
+        color: Int,
+        private val sizePx: Int,
+        private val muted: Boolean,
+    ) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.12f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun getIntrinsicWidth(): Int = sizePx
+        override fun getIntrinsicHeight(): Int = sizePx
+
+        override fun draw(canvas: Canvas) {
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            val capRect = RectF(w * 0.35f, h * 0.14f, w * 0.65f, h * 0.58f)
+            canvas.drawRoundRect(capRect, w * 0.15f, w * 0.15f, paint)
+
+            val arcRect = RectF(w * 0.22f, h * 0.26f, w * 0.78f, h * 0.72f)
+            canvas.drawArc(arcRect, 15f, 150f, false, paint)
+            canvas.drawLine(w * 0.5f, h * 0.72f, w * 0.5f, h * 0.86f, paint)
+            canvas.drawLine(w * 0.36f, h * 0.86f, w * 0.64f, h * 0.86f, paint)
+
+            if (muted) {
+                canvas.drawLine(w * 0.2f, h * 0.2f, w * 0.8f, h * 0.8f, paint)
+            }
+        }
+
+        override fun setAlpha(alpha: Int) {
+            paint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            paint.colorFilter = colorFilter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
     private class ExpandIconDrawable(color: Int, private val sizePx: Int) : Drawable() {
@@ -631,6 +663,41 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
                 moveTo(pad, h * 0.55f)
                 lineTo(pad, h - pad)
                 lineTo(w * 0.45f, h - pad)
+            }
+            canvas.drawPath(path, paint)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            paint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            paint.colorFilter = colorFilter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    private class ChevronDownIconDrawable(color: Int, private val sizePx: Int) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.13f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun getIntrinsicWidth(): Int = sizePx
+        override fun getIntrinsicHeight(): Int = sizePx
+
+        override fun draw(canvas: Canvas) {
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            val path = Path().apply {
+                moveTo(w * 0.22f, h * 0.36f)
+                lineTo(w * 0.5f, h * 0.66f)
+                lineTo(w * 0.78f, h * 0.36f)
             }
             canvas.drawPath(path, paint)
         }

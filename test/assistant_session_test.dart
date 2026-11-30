@@ -19,7 +19,7 @@ import 'package:velora/services/gemini_live_service.dart' show GeminiLiveService
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('assistant invocation starts fresh chat without greeting and ignores stale controls', () async {
+  test('assistant reopens live chats and starts new chats after they end', () async {
     SharedPreferences.setMockInitialValues({});
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -72,7 +72,6 @@ void main() {
     final notifier = container.read(sessionProvider.notifier);
     await container.read(settingsProvider.notifier).ready;
 
-    // Seed an existing transcript/session state before assistant invocation.
     final startFuture = notifier.startFreshAssistantChat('inv-1');
     expect(
       await connections.moveNext().timeout(const Duration(seconds: 5)),
@@ -84,7 +83,10 @@ void main() {
     await startFuture;
 
     expect(fgsStartCount, 1);
-    expect(container.read(sessionProvider).callState, LiveCallState.listening);
+    expect(
+      container.read(sessionProvider).callState,
+      LiveCallState.listening,
+    );
     // Assistant-originated chat must NOT send the introductory greeting prompt.
     expect(peer.sentTexts, isEmpty);
 
@@ -95,6 +97,16 @@ void main() {
     notifier.toggleMuteFromAssistant('inv-1');
     expect(container.read(sessionProvider).muted, isTrue);
 
+    await notifier.startFreshAssistantChat('inv-while-listening');
+    expect(fgsStartCount, 1);
+    expect(
+      container.read(sessionProvider).callState,
+      LiveCallState.listening,
+    );
+    expect(container.read(sessionProvider).muted, isTrue);
+    notifier.toggleMuteFromAssistant('inv-1');
+    expect(container.read(sessionProvider).muted, isFalse);
+
     await notifier.endAssistantSession('stale-id');
     expect(container.read(sessionProvider).isSessionActive, isTrue);
 
@@ -102,6 +114,21 @@ void main() {
     await notifier.handleAssistantRoleChanged(false);
     expect(container.read(sessionProvider).isSessionActive, isFalse);
     expect(fgsStopCount, greaterThanOrEqualTo(1));
+
+    final restart = notifier.startFreshAssistantChat('inv-after-end');
+    expect(
+      await connections.moveNext().timeout(const Duration(seconds: 5)),
+      isTrue,
+    );
+    final restartedPeer = _FakePeer(connections.current);
+    addTearDown(restartedPeer.close);
+    await restartedPeer.acceptSetup();
+    await restart;
+    expect(fgsStartCount, 2);
+    expect(
+      container.read(sessionProvider).callState,
+      LiveCallState.listening,
+    );
   });
 
   test('missing prerequisites block capture with actionable error', () async {
