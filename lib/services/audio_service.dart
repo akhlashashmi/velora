@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:record/record.dart';
 
 import 'app_logger.dart';
+import 'microphone_speech_gate.dart';
 
 final audioServiceProvider = Provider<AudioService>((ref) {
   final service = AudioService();
@@ -19,7 +20,7 @@ final audioServiceProvider = Provider<AudioService>((ref) {
 class AudioService {
   static const int captureSampleRate = 16000; // Gemini input rate
   static const int playbackSampleRate = 24000; // Gemini output rate
-  static const int _captureFrameBytes = 1280; // 40 ms of 16 kHz mono PCM16
+  static const int _captureFrameBytes = MicrophoneSpeechGate.frameBytes;
 
   /// Extra time the mic stays closed after the last queued audio finished, so
   /// Extra time the mic stays closed after the last queued audio finished in half-duplex mode.
@@ -28,12 +29,12 @@ class AudioService {
   AudioRecorder? _recorder;
   StreamSubscription<Uint8List>? _recordSub;
   final List<int> _captureBuffer = <int>[];
+  final _speechGate = MicrophoneSpeechGate();
 
   bool _isMuted = false;
   bool _audioSupported = true;
   bool _playerReady = false;
   bool _disposed = false;
-  bool _gateSignalled = false;
 
   /// true (default): full-duplex barge-in. The user can interrupt Gemini mid-talking by speaking.
   /// false: half-duplex. The mic is closed while Gemini is speaking (echo protection for legacy devices).
@@ -141,8 +142,6 @@ class AudioService {
     );
 
     final Stream<Uint8List> stream = await recorder.startStream(config);
-    _captureBuffer.clear();
-    _gateSignalled = false;
 
     _recordSub = stream.listen(
       (Uint8List chunk) {
@@ -150,14 +149,10 @@ class AudioService {
 
         // Half-duplex echo protection.
         if (isMicGated) {
-          if (!_gateSignalled) {
-            _gateSignalled = true;
-            _captureBuffer.clear();
-            onGateClosed?.call();
-          }
+          _captureBuffer.clear();
+          _speechGate.close(onGateClosed);
           return;
         }
-        _gateSignalled = false;
 
         // Dynamic mic input amplitude calculation
         if (chunk.lengthInBytes >= 64) {
@@ -185,7 +180,12 @@ class AudioService {
           );
           _captureBuffer.removeRange(0, _captureFrameBytes);
           try {
-            onAudioChunk(frame);
+            _speechGate.addFrame(
+              frame,
+              assistantSpeaking: isPlaying.value,
+              send: onAudioChunk,
+              onSpeechEnd: onGateClosed,
+            );
           } catch (e) {
             AppLogger.log(
               'AudioManager',
@@ -204,6 +204,7 @@ class AudioService {
   void toggleMute() {
     _isMuted = !_isMuted;
     _captureBuffer.clear();
+    _speechGate.reset();
     AppLogger.log('AudioManager', 'Mute state: $_isMuted');
   }
 
@@ -211,6 +212,7 @@ class AudioService {
     await _recordSub?.cancel();
     _recordSub = null;
     _captureBuffer.clear();
+    _speechGate.reset();
     final recorder = _recorder;
     _recorder = null;
     if (recorder != null) {

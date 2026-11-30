@@ -44,6 +44,8 @@ class GeminiLiveService {
   final String modelId;
   final String voiceName;
   final String systemPrompt;
+  final Iterable<TranscriptEvent> Function()? conversationHistory;
+  final WebSocketChannel Function(Uri) _connectSocket;
 
   /// Enables live transcripts of both sides.
   final bool enableTranscription;
@@ -73,6 +75,8 @@ class GeminiLiveService {
 
   LiveCallState _currentState = LiveCallState.disconnected;
   bool _isSetupComplete = false;
+  bool _expectsInitialHistory = false;
+  bool _audioStreamOpen = false;
   bool _isInterruptedTurn = false;
   bool _wantsConnection = false;
   bool _disposed = false;
@@ -104,10 +108,19 @@ class GeminiLiveService {
     this.modelId = 'models/gemini-3.8-live',
     this.voiceName = 'Puck',
     this.systemPrompt = defaultSystemPrompt,
+    this.conversationHistory,
     this.enableTranscription = true,
-    this.silenceDurationMs = 500,
-    this.prefixPaddingMs = 40,
-  });
+    this.silenceDurationMs = 650,
+    this.prefixPaddingMs = 300,
+    WebSocketChannel Function(Uri)? connectSocket,
+  }) : _connectSocket = connectSocket ?? openSocket;
+
+  static WebSocketChannel openSocket(Uri uri) => kIsWeb
+      ? WebSocketChannel.connect(uri)
+      : IOWebSocketChannel.connect(
+          uri,
+          pingInterval: const Duration(seconds: 15),
+        );
 
   void _setState(LiveCallState state) {
     if (_disposed || _currentState == state) return;
@@ -153,6 +166,7 @@ class GeminiLiveService {
     final int gen = ++_generation;
     _cancelTimers();
     _isSetupComplete = false;
+    _audioStreamOpen = false;
     _lastServerError = null;
     await _closeSocket();
     if (gen != _generation || _disposed || !_wantsConnection) return;
@@ -169,12 +183,7 @@ class GeminiLiveService {
     );
 
     try {
-      final WebSocketChannel channel = kIsWeb
-          ? WebSocketChannel.connect(uri)
-          : IOWebSocketChannel.connect(
-              uri,
-              pingInterval: const Duration(seconds: 15),
-            );
+      final channel = _connectSocket(uri);
       _channel = channel;
 
       await channel.ready.timeout(const Duration(seconds: 15));
@@ -324,8 +333,12 @@ class GeminiLiveService {
   }
 
   void _sendSetup(int gen) {
+    _expectsInitialHistory = _resumeHandle == null &&
+        (conversationHistory?.call().isNotEmpty ?? false);
     final setup = <String, dynamic>{
       'model': modelId,
+      if (_expectsInitialHistory)
+        'historyConfig': {'initialHistoryInClientContent': true},
       'generationConfig': <String, dynamic>{
         'responseModalities': <String>['AUDIO'],
         'speechConfig': <String, dynamic>{
@@ -398,16 +411,20 @@ class GeminiLiveService {
         },
       },
     });
-    if (ok) _audioBytesSent += pcm16k.length;
+    if (ok) {
+      _audioStreamOpen = true;
+      _audioBytesSent += pcm16k.length;
+    }
   }
 
   /// Tells the server the mic stream has paused / the user is done speaking.
   void sendAudioStreamEnd() {
-    if (!_isSetupComplete) return;
+    if (!_isSetupComplete || !_audioStreamOpen) return;
     AppLogger.log('GeminiLive', 'Sending audioStreamEnd (finalize user turn).');
-    _sendJson(<String, dynamic>{
+    final sent = _sendJson(<String, dynamic>{
       'realtimeInput': <String, dynamic>{'audioStreamEnd': true},
     });
+    if (sent) _audioStreamOpen = false;
   }
 
   /// Manually signals to the server that user activity (voice or tap) has begun.
@@ -427,18 +444,18 @@ class GeminiLiveService {
   }
 
   /// Sends a text prompt (documented `realtimeInput.text` path).
-  void sendText(String text) {
+  bool sendText(String text) {
     if (!_isSetupComplete) {
       AppLogger.log(
         'GeminiLive',
         'Cannot send text: session not ready yet',
         isError: true,
       );
-      return;
+      return false;
     }
     _isInterruptedTurn = false;
     AppLogger.log('GeminiLive', 'Sending text: "$text"');
-    _sendJson(<String, dynamic>{
+    return _sendJson(<String, dynamic>{
       'realtimeInput': <String, dynamic>{'text': text},
     });
   }
@@ -484,7 +501,7 @@ class GeminiLiveService {
       AppLogger.log('GeminiLive', 'SERVER ERROR: $message', isError: true);
     }
 
-    if (json.containsKey('setupComplete')) _onSetupComplete();
+    if (json.containsKey('setupComplete')) _onSetupComplete(gen);
 
     final dynamic serverContent = json['serverContent'];
     if (serverContent is Map) {
@@ -505,7 +522,30 @@ class GeminiLiveService {
     }
   }
 
-  void _onSetupComplete() {
+  void _onSetupComplete(int gen) {
+    if (_isSetupComplete) return;
+
+    if (_expectsInitialHistory) {
+      // Finish the initial history before enabling realtime input. This
+      // turnComplete ends the history upload without requesting a reply.
+      final sent = _sendJson({
+        'clientContent': {
+          'turns': [
+            for (final entry in conversationHistory!())
+              {
+                'role': entry.isUser ? 'user' : 'model',
+                'parts': [{'text': entry.text}],
+              },
+          ],
+          'turnComplete': true,
+        },
+      });
+      if (!sent) {
+        _handleDisconnect(gen, 'Could not restore conversation history');
+        return;
+      }
+    }
+
     _setupTimer?.cancel();
     _setupTimer = null;
     _isSetupComplete = true;

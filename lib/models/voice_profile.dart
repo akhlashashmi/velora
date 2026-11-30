@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 enum VoiceGender { male, female }
 
-/// The official Gemini prebuilt voices (ai.google.dev/gemini-api/docs/
-/// speech-generation). Native-audio Live models accept any of these via
+/// All 30 Gemini Live prebuilt voices, verified against Google's catalog
+/// on 2026-11-29 (ai.google.dev/gemini-api/docs/speech-generation#voices).
+/// Native-audio Live models accept these via
 /// `prebuiltVoiceConfig.voiceName`. [descriptor] is the perception label
 /// Google publishes for the voice.
 class VoiceProfile {
@@ -28,14 +29,17 @@ class VoiceProfile {
     required this.avatarGradientEnd,
   });
 
-  String get initials =>
-      name.length >= 2 ? name.substring(0, 2).toUpperCase() : name.toUpperCase();
+  String get initials => name.length >= 2
+      ? name.substring(0, 2).toUpperCase()
+      : name.toUpperCase();
 
   String get geminiVoiceName => name;
 
   String get personality => descriptor;
 
-  // Male voices (17 of the 30 official voices).
+  static const List<VoiceProfile> all = [...maleVoices, ...femaleVoices];
+
+  // Male voices (16 of the 30 official voices).
   static const List<VoiceProfile> maleVoices = [
     VoiceProfile(
       id: 'puck',
@@ -150,14 +154,6 @@ class VoiceProfile {
       avatarGradientEnd: Color(0xFF3F37C9),
     ),
     VoiceProfile(
-      id: 'pulcherrima',
-      name: 'Pulcherrima',
-      descriptor: 'Forward',
-      gender: VoiceGender.male,
-      avatarGradientStart: Color(0xFF7209B7),
-      avatarGradientEnd: Color(0xFF3F37C9),
-    ),
-    VoiceProfile(
       id: 'sadachbia',
       name: 'Sadachbia',
       descriptor: 'Lively',
@@ -175,7 +171,7 @@ class VoiceProfile {
     ),
   ];
 
-  // Female voices (13 of the 30 official voices).
+  // Female voices (14 of the 30 official voices).
   static const List<VoiceProfile> femaleVoices = [
     VoiceProfile(
       id: 'zephyr',
@@ -281,6 +277,14 @@ class VoiceProfile {
       avatarGradientStart: Color(0xFFE040FB),
       avatarGradientEnd: Color(0xFF7209B7),
     ),
+    VoiceProfile(
+      id: 'pulcherrima',
+      name: 'Pulcherrima',
+      descriptor: 'Forward',
+      gender: VoiceGender.female,
+      avatarGradientStart: Color(0xFF7209B7),
+      avatarGradientEnd: Color(0xFF3F37C9),
+    ),
   ];
 
   static List<VoiceProfile> getByGender(VoiceGender gender) {
@@ -288,9 +292,6 @@ class VoiceProfile {
   }
 
   static VoiceProfile getById(String id) {
-    return [...maleVoices, ...femaleVoices].firstWhere(
-      (v) => v.id == id,
-      orElse: () => maleVoices.first,
-    );
+    return all.firstWhere((v) => v.id == id, orElse: () => maleVoices.first);
   }
 }
