@@ -52,6 +52,11 @@ Unlike traditional voice bots that rely on chained Speech-to-Text (STT) ➔ Larg
 - **Adaptive Theming**: Seamless switching between professional dark and light themes with tailored semantic tokens (`AppColors`).
 - **Smooth Micro-Interactions**: Fluid transitions and state feedback powered by `flutter_animate`.
 
+### 💾 8. Persistent Conversation History
+- **Automatic Saving**: Every call is written to an on-device SQLite database (drift) as it happens, so transcripts survive an app restart or a call that ends abruptly.
+- **Browse & Search**: The history screen groups saved conversations by date and searches across the full text of every past turn.
+- **Review & Export**: Open any past conversation to re-read it, re-export it as Markdown, or delete it individually or all at once.
+
 ---
 
 ## 🏗️ Architecture & Technology Stack
@@ -67,6 +72,7 @@ Unlike traditional voice bots that rely on chained Speech-to-Text (STT) ➔ Larg
 | **Networking** | `web_socket_channel` | Persistent bidirectional WebSocket connection |
 | **Routing** | `go_router` | Declarative routing with custom page transitions |
 | **Security** | `flutter_secure_storage` | Secure on-device encryption for API credentials |
+| **Local Storage** | `drift` (SQLite) | Persisted conversation history with search across saved transcripts |
 | **Typography & Motion** | `google_fonts` & `flutter_animate` | Typography (Inter & Poppins) and smooth micro-interactions |
 
 ---
@@ -78,17 +84,23 @@ lib/
 ├── app.dart                       # App entry widget & theme setup
 ├── main.dart                      # App bootstrapping and initialization
 ├── router.dart                    # GoRouter configuration and route transitions
+├── data/
+│   ├── database.dart              # Drift (SQLite) schema: conversations & their turns
+│   └── conversation_repository.dart # Save, search, re-export and delete saved history
 ├── models/
 │   ├── app_settings.dart          # Configuration data models
 │   ├── persona.dart               # Persona and personality models
 │   ├── session_state.dart         # Live call and audio session states
 │   └── voice_profile.dart         # Gemini Live voice definitions (30+ voices)
 ├── providers/
+│   ├── history_provider.dart      # Database handle and saved-conversation streams
 │   ├── session_provider.dart      # Manages live call lifecycle, audio streams & events
 │   ├── settings_provider.dart     # Persisted settings, API key, and theme state
 │   └── voice_provider.dart        # Voice and persona selection state
 ├── screens/
 │   ├── api_key_screen.dart        # Secure Gemini API key configuration
+│   ├── conversation_detail_screen.dart # One saved conversation, with export & delete
+│   ├── conversation_history_screen.dart # Searchable list of saved conversations
 │   ├── create_persona_screen.dart # AI Persona Architect & Manual Setup
 │   ├── home_screen.dart           # Primary voice interface with glowing orb & controls
 │   ├── language_selection_screen.dart # Language selection screen
@@ -146,6 +158,8 @@ lib/
    - Navigate to **Settings** ➔ **Gemini API Key**.
    - Paste your Gemini API key from Google AI Studio.
    - Tap **Save Key**. The app will immediately run a live connection test to verify network access and authentication.
+
+> **Note (web builds):** conversation history is stored in a local SQLite database. Mobile and desktop builds bundle it automatically; a web build additionally needs `sqlite3.wasm` and `drift_worker.js` copied into `web/` for drift to start.
 
 ---
 

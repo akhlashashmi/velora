@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../models/voice_profile.dart';
 import '../providers/settings_provider.dart';
-import '../providers/voice_provider.dart';
-import '../theme/app_colors.dart';
+import '../providers/session_provider.dart';
+import '../services/voice_preview_service.dart';
+import '../widgets/app_page.dart';
+import '../widgets/app_action_button.dart';
+import '../widgets/app_snackbar.dart';
 import '../widgets/voice_profile_card.dart';
 
 class VoiceSelectionScreen extends ConsumerStatefulWidget {
@@ -17,171 +22,275 @@ class VoiceSelectionScreen extends ConsumerStatefulWidget {
       _VoiceSelectionScreenState();
 }
 
-class _VoiceSelectionScreenState extends ConsumerState<VoiceSelectionScreen> {
-  late VoiceGender _tab;
+class _VoiceSelectionScreenState extends ConsumerState<VoiceSelectionScreen>
+    with TickerProviderStateMixin {
+  VoiceGender? _tab;
+  late final VoicePreviewService _preview;
+  late final ScrollController _scrollController;
+  late final FloatingHeaderSnapConfiguration _snapConfig;
 
   @override
   void initState() {
     super.initState();
-    _tab = ref.read(selectedVoiceProvider).gender;
+    _preview = ref.read(voicePreviewServiceProvider);
+    _scrollController = ScrollController();
+    _snapConfig = FloatingHeaderSnapConfiguration(
+      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 260),
+    );
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    unawaited(_preview.stop());
+    super.dispose();
+  }
+
+  Future<void> _playPreview(VoiceProfile profile) async {
+    if (_preview.voiceId == profile.id) {
+      await _preview.stop();
+      return;
+    }
+    if (ref.read(sessionProvider).isSessionActive) return;
+    final apiKey = ref.read(apiKeyProvider) ?? '';
+    if (apiKey.trim().isEmpty) {
+      AppSnackbar.showError(
+        context,
+        'Add your Gemini API key to hear voice previews.',
+        actionLabel: 'Enter key',
+        onAction: () => context.push('/settings/api-key'),
+      );
+      return;
+    }
+    await _preview.play(
+      voice: profile,
+      apiKey: apiKey,
+      language: ref.read(languageProvider),
+    );
+  }
+
+  void _onTabChanged(Set<VoiceGender?> selection) {
+    final next = selection.single;
+    if (next == _tab) return;
+    unawaited(_preview.stop());
+    setState(() => _tab = next);
+    if (_scrollController.hasClients && _scrollController.offset > 0) {
+      unawaited(
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final selectedId = ref.watch(selectedVoiceIdProvider);
-    final profiles = VoiceProfile.getByGender(_tab);
+    final callActive = ref.watch(
+      sessionProvider.select((state) => state.isSessionActive),
+    );
+    final profiles = _tab == null
+        ? VoiceProfile.all
+        : VoiceProfile.getByGender(_tab!);
+    final colors = PageColors.of(context);
+    final tabKeyPrefix = _tab?.name ?? 'all';
 
-    return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.lightBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back,
-            color:
-                isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+    return ListenableBuilder(
+      listenable: _preview,
+      builder: (context, _) => AppPage(
+        title: 'Assistant voice',
+        footer: AppActionButton(onPressed: () => context.pop(), label: 'Done'),
+        body: CustomScrollView(
+          controller: _scrollController,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
           ),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(
-          'Choose Assistant',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600,
-            color:
-                isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-          ),
+          slivers: [
+            SliverPersistentHeader(
+              floating: true,
+              delegate: _TabBarHeaderDelegate(
+                selected: _tab,
+                vsync: this,
+                snapConfig: _snapConfig,
+                onSelectionChanged: _onTabChanged,
+              ),
+            ),
+            if (callActive)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'End your call to hear voice previews.',
+                      style: colors.supporting,
+                    ),
+                  ),
+                ),
+              ),
+            if (_preview.error != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Text(
+                    _preview.error!,
+                    style: colors.supporting.copyWith(color: colors.danger),
+                  ),
+                ),
+              ),
+            SliverPadding(
+              padding: AppPage.contentPadding,
+              sliver: SliverList.separated(
+                itemCount: profiles.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final profile = profiles[index];
+                  return _StaggeredCardEntrance(
+                    key: ValueKey('${tabKeyPrefix}_${profile.id}'),
+                    index: index,
+                    child: VoiceProfileCard(
+                      profile: profile,
+                      isSelected: selectedId == profile.id,
+                      isPreviewing: _preview.voiceId == profile.id,
+                      isLoading:
+                          _preview.voiceId == profile.id && _preview.loading,
+                      onPreview: callActive
+                          ? null
+                          : () => _playPreview(profile),
+                      onTap: () => ref
+                          .read(settingsProvider.notifier)
+                          .updateVoiceId(profile.id),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Container(
-              height: 48,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkCard : AppColors.lightCard,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                children: [
-                  _tabButton(
-                    context,
-                    label: 'Male',
-                    icon: Icons.man_rounded,
-                    selected: _tab == VoiceGender.male,
-                    isDark: isDark,
-                    onTap: () => setState(() => _tab = VoiceGender.male),
-                  ),
-                  const SizedBox(width: 4),
-                  _tabButton(
-                    context,
-                    label: 'Female',
-                    icon: Icons.woman_rounded,
-                    selected: _tab == VoiceGender.female,
-                    isDark: isDark,
-                    onTap: () => setState(() => _tab = VoiceGender.female),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              itemCount: profiles.length,
-              itemBuilder: (context, index) {
-                final profile = profiles[index];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12.0),
-                  child: VoiceProfileCard(
-                    profile: profile,
-                    isSelected: selectedId == profile.id,
-                    onTap: () {
-                      ref
-                          .read(settingsProvider.notifier)
-                          .updateVoiceId(profile.id);
-                    },
-                  ),
-                );
-              },
-            ),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: ElevatedButton(
-                onPressed: () => context.pop(),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  minimumSize: const Size(double.infinity, 48),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+    );
+  }
+}
+
+class _TabBarHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _TabBarHeaderDelegate({
+    required this.selected,
+    required this.vsync,
+    required this.snapConfig,
+    required this.onSelectionChanged,
+  });
+
+  static const double _height = 64;
+
+  final VoiceGender? selected;
+  @override
+  final TickerProvider vsync;
+  final FloatingHeaderSnapConfiguration snapConfig;
+  final ValueChanged<Set<VoiceGender?>> onSelectionChanged;
+
+  @override
+  double get minExtent => 0;
+
+  @override
+  double get maxExtent => _height;
+
+  @override
+  FloatingHeaderSnapConfiguration? get snapConfiguration => snapConfig;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final progress = (shrinkOffset / _height).clamp(0.0, 1.0);
+    final eased = Curves.easeOutCubic.transform(progress);
+    final opacity = (1.0 - Curves.easeIn.transform(progress)).clamp(0.0, 1.0);
+    final scale = 1.0 - (0.06 * eased);
+    final translateY = -12.0 * eased;
+
+    return ClipRect(
+      child: OverflowBox(
+        minHeight: _height,
+        maxHeight: _height,
+        alignment: Alignment.topCenter,
+        child: IgnorePointer(
+          ignoring: progress > 0.65,
+          child: Transform.translate(
+            offset: Offset(0, translateY),
+            child: Transform.scale(
+              scale: scale,
+              alignment: Alignment.center,
+              child: Opacity(
+                opacity: opacity,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: SegmentedButton<VoiceGender?>(
+                    expandedInsets: EdgeInsets.zero,
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: null, label: Text('All')),
+                      ButtonSegment(
+                        value: VoiceGender.male,
+                        label: Text('Male'),
+                      ),
+                      ButtonSegment(
+                        value: VoiceGender.female,
+                        label: Text('Female'),
+                      ),
+                    ],
+                    selected: {selected},
+                    onSelectionChanged: onSelectionChanged,
                   ),
                 ),
-                child: Text(
-                  'Done',
-                  style: GoogleFonts.inter(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _tabButton(
-    BuildContext context, {
-    required String label,
-    required IconData icon,
-    required bool selected,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(11),
-          ),
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: selected
-                    ? Colors.white
-                    : (isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.lightTextSecondary),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  color: selected
-                      ? Colors.white
-                      : (isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.lightTextSecondary),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+  @override
+  bool shouldRebuild(covariant _TabBarHeaderDelegate oldDelegate) =>
+      oldDelegate.selected != selected ||
+      oldDelegate.vsync != vsync ||
+      oldDelegate.snapConfig != snapConfig;
+}
+
+class _StaggeredCardEntrance extends StatelessWidget {
+  const _StaggeredCardEntrance({
+    super.key,
+    required this.index,
+    required this.child,
+  });
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final delayMs = index.clamp(0, 8) * 28;
+    const baseMs = 280;
+    final totalMs = baseMs + delayMs;
+    final start = delayMs / totalMs;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: totalMs),
+      curve: Interval(start, 1.0, curve: Curves.easeOutCubic),
+      child: child,
+      builder: (context, value, child) => Opacity(
+        opacity: value.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - value)),
+          child: Transform.scale(
+            scale: 0.975 + 0.025 * value,
+            alignment: Alignment.center,
+            child: child,
           ),
         ),
       ),

@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "dev.akhlasahmed" "\0"
-            VALUE "FileDescription", "kido" "\0"
+            VALUE "FileDescription", "Velora" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "kido" "\0"
+            VALUE "InternalName", "velora" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 dev.akhlasahmed. All rights reserved." "\0"
-            VALUE "OriginalFilename", "kido.exe" "\0"
-            VALUE "ProductName", "kido" "\0"
+            VALUE "OriginalFilename", "velora.exe" "\0"
+            VALUE "ProductName", "Velora" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

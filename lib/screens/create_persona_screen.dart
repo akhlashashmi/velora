@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../models/persona.dart';
 import '../models/voice_profile.dart';
 import '../providers/settings_provider.dart';
 import '../services/error_service.dart';
 import '../services/persona_generator_service.dart';
-import '../theme/app_colors.dart';
+import '../widgets/app_page.dart';
+import '../widgets/app_action_button.dart';
 import '../widgets/app_snackbar.dart';
 
 class CreatePersonaScreen extends ConsumerStatefulWidget {
@@ -18,7 +18,8 @@ class CreatePersonaScreen extends ConsumerStatefulWidget {
   const CreatePersonaScreen({super.key, this.personaToEdit});
 
   @override
-  ConsumerState<CreatePersonaScreen> createState() => _CreatePersonaScreenState();
+  ConsumerState<CreatePersonaScreen> createState() =>
+      _CreatePersonaScreenState();
 }
 
 class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
@@ -44,7 +45,9 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
     _isEditing = toEdit != null;
     _isPreset = _isEditing && Persona.presets.any((p) => p.id == toEdit!.id);
 
-    _behaviorController = TextEditingController(text: toEdit?.description ?? '');
+    _behaviorController = TextEditingController(
+      text: toEdit?.description ?? '',
+    );
     _nameController = TextEditingController(text: toEdit?.name ?? '');
     _descController = TextEditingController(text: toEdit?.description ?? '');
     _promptController = TextEditingController(text: toEdit?.systemPrompt ?? '');
@@ -134,7 +137,9 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
   }
 
   Future<void> _save() async {
-    if (!_isManualMode && !_hasGeneratedOrLoaded && _nameController.text.trim().isEmpty) {
+    if (!_isManualMode &&
+        !_hasGeneratedOrLoaded &&
+        _nameController.text.trim().isEmpty) {
       if (_behaviorController.text.trim().isNotEmpty) {
         await _craftWithAi();
         if (!_hasGeneratedOrLoaded) return;
@@ -148,7 +153,8 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
     }
 
     if (_formKey.currentState?.validate() ?? false) {
-      final id = widget.personaToEdit?.id ??
+      final id =
+          widget.personaToEdit?.id ??
           'custom_${DateTime.now().millisecondsSinceEpoch}';
       final icon = _selectedIconName;
 
@@ -177,508 +183,193 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
     }
   }
 
-  void _confirmReset() {
-    if (!_isPreset || widget.personaToEdit == null) return;
-    showDialog(
+  Future<void> _confirmReset() async {
+    final preset = widget.personaToEdit;
+    if (!_isPreset || preset == null) return;
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text('Reset ${widget.personaToEdit!.name}?'),
-        content: const Text(
-          'This will restore the original prompt and voice for this preset.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              ref
-                  .read(settingsProvider.notifier)
-                  .resetPresetToDefault(widget.personaToEdit!.id);
-              Navigator.of(ctx).pop();
-              AppSnackbar.showSuccess(
-                context,
-                'Reset "${widget.personaToEdit!.name}" to default preset.',
-              );
-              context.pop();
-            },
-            child: const Text(
-              'Reset to Default',
-              style: TextStyle(color: Color(0xFFEF4444)),
-            ),
-          ),
-        ],
+      builder: (_) => PageConfirmationDialog(
+        title: 'Reset ${preset.name}?',
+        message: 'Restore the original prompt and voice for this preset.',
+        confirmLabel: 'Reset to default',
       ),
     );
+
+    if (confirmed != true || !mounted) return;
+    await ref.read(settingsProvider.notifier).resetPresetToDefault(preset.id);
+    if (!mounted) return;
+    AppSnackbar.showSuccess(
+      context,
+      'Reset "${preset.name}" to default preset.',
+    );
+    context.pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final allVoices = [...VoiceProfile.femaleVoices, ...VoiceProfile.maleVoices];
-
-    return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.lightBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back,
-            color: isDark
-                ? AppColors.darkTextPrimary
-                : AppColors.lightTextPrimary,
+    final colors = PageColors.of(context);
+    final hasDraft = _hasGeneratedOrLoaded && _nameController.text.isNotEmpty;
+    final canSave = _isManualMode || hasDraft;
+    return AppPage(
+      title: _isEditing ? 'Edit persona' : 'New persona',
+      actions: [
+        if (_isPreset)
+          PageIconButton(
+            icon: Icons.restart_alt_rounded,
+            tooltip: 'Reset to preset default',
+            onPressed: _isGenerating ? null : _confirmReset,
           ),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(
-          _isEditing ? 'Edit Persona' : 'New Persona',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600,
-            fontSize: 18,
-            color:
-                isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-          ),
-        ),
-        actions: [
-          if (_isPreset)
-            IconButton(
-              icon: const Icon(Icons.restart_alt_rounded, color: Color(0xFFF59E0B)),
-              tooltip: 'Reset to preset default',
-              onPressed: _confirmReset,
-            ),
-        ],
+      ],
+      footer: AppActionButton(
+        onPressed: _isGenerating ? null : (canSave ? _save : _craftWithAi),
+        label: _isGenerating
+            ? 'Generating…'
+            : (canSave ? 'Save persona' : 'Generate persona'),
       ),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: AppPage.contentPadding,
           children: [
-            if (_isPreset) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF334155)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.info_outline_rounded,
-                        color: Color(0xFF60A5FA), size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Editing preset persona. Saving overrides default behavior with your custom configuration.',
-                        style: GoogleFonts.inter(
-                          fontSize: 12.5,
-                          color: const Color(0xFFCBD5E1),
-                          height: 1.3,
-                        ),
-                      ),
-                    ),
-                  ],
+            SegmentedButton<bool>(
+              expandedInsets: EdgeInsets.zero,
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('AI assisted')),
+                ButtonSegment(value: true, label: Text('Manual')),
+              ],
+              selected: {_isManualMode},
+              onSelectionChanged: _isGenerating
+                  ? null
+                  : (selection) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _isManualMode = selection.single);
+                    },
+            ),
+            const SizedBox(height: 20),
+            if (_isManualMode)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _manualFields(colors),
+              )
+            else ...[
+              const PageSectionLabel('Assistant behavior'),
+              TextField(
+                controller: _behaviorController,
+                enabled: !_isGenerating,
+                minLines: 4,
+                maxLines: 8,
+                style: colors.body,
+                decoration: InputDecoration(
+                  hintText: _isEditing
+                      ? 'Describe what you want to change'
+                      : 'For example, a calm tutor who walks me through one idea at a time.',
                 ),
               ),
-              const SizedBox(height: 20),
+              if (_isGenerating) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(),
+              ],
+              if (hasDraft) ...[
+                const SizedBox(height: 20),
+                PagePanel(
+                  child: Row(
+                    children: [
+                      const PageIcon(
+                        Icons.record_voice_over_outlined,
+                        selected: true,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(_nameController.text, style: colors.label),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Voice · ${VoiceProfile.getById(_selectedVoiceId).name}',
+                              style: colors.supporting,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: _isGenerating ? null : _craftWithAi,
+                  child: const Text('Regenerate'),
+                ),
+              ],
             ],
-
-            // Either AI Mode or Manual Mode — replacing each other cleanly
-            if (!_isManualMode)
-              _buildAiMode(context, isDark)
-            else
-              _buildManualMode(context, allVoices, isDark),
-
-            const SizedBox(height: 32),
           ],
         ),
       ),
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // AI MODE: Single question, single input, primary button, switch link
-  // ---------------------------------------------------------------------------
-  Widget _buildAiMode(BuildContext context, bool isDark) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Expressive Question
-        Text(
-          'How would you like your AI assistant to behave?',
-          style: GoogleFonts.poppins(
-            fontSize: 22,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.4,
-            height: 1.3,
-            color: isDark ? Colors.white : AppColors.lightTextPrimary,
-          ),
-        ),
-        const SizedBox(height: 20),
+  List<Widget> _manualFields(PageColors colors) {
+    final allVoices = [
+      ...VoiceProfile.femaleVoices,
+      ...VoiceProfile.maleVoices,
+    ];
 
-        // Direct Text Input (No nested wrapper box)
-        TextField(
-          controller: _behaviorController,
-          enabled: !_isGenerating,
-          minLines: 5,
-          maxLines: 9,
-          style: GoogleFonts.inter(
-            fontSize: 15,
-            height: 1.45,
-            color: isDark ? Colors.white : Colors.black87,
-          ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: isDark ? const Color(0xFF101422) : const Color(0xFFF8FAFC),
-            contentPadding: const EdgeInsets.all(18),
-            hintText: _isEditing
-                ? 'Describe changes to their personality, tone, or role...'
-                : "Describe their personality, tone, or role in your own words...\n\nAI will craft the persona and adopt the perfect matching voice.",
-            hintStyle: GoogleFonts.inter(
-              fontSize: 14,
-              color: isDark ? const Color(0xFF64748B) : Colors.black38,
-              height: 1.45,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                color: isDark ? const Color(0xFF1E2638) : const Color(0xFFCBD5E1),
-                width: 1.2,
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                color: isDark ? const Color(0xFF1E2638) : const Color(0xFFCBD5E1),
-                width: 1.2,
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: Color(0xFF6366F1),
-                width: 1.5,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-
-        // Primary Action
-        _buildAiActionButton(context, isDark),
-        const SizedBox(height: 20),
-
-        // Switch to Manual Mode Link
-        Center(
-          child: TextButton.icon(
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              setState(() => _isManualMode = true);
-            },
-            icon: Icon(
-              Icons.tune_rounded,
-              size: 17,
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-            ),
-            label: Text(
-              'Set up manually instead',
-              style: GoogleFonts.inter(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAiActionButton(BuildContext context, bool isDark) {
-    if (_hasGeneratedOrLoaded && _nameController.text.isNotEmpty) {
-      return Column(
-        children: [
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: _isGenerating ? null : _save,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 0,
-              ),
-              child: Text(
-                _isEditing ? 'Save Changes' : 'Save Assistant',
-                style: GoogleFonts.inter(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 40,
-            child: TextButton(
-              onPressed: _isGenerating ? null : _craftWithAi,
-              child: Text(
-                _isGenerating ? 'Crafting...' : 'Re-craft with AI',
-                style: GoogleFonts.inter(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: ElevatedButton.icon(
-        onPressed: _isGenerating ? null : _craftWithAi,
-        icon: _isGenerating
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-              )
-            : const Icon(Icons.auto_awesome_rounded, size: 19, color: Colors.white),
-        label: Text(
-          _isGenerating ? 'Crafting persona & voice...' : 'Create Assistant with AI',
-          style: GoogleFonts.inter(
-            fontSize: 15.5,
-            fontWeight: FontWeight.w600,
-            color: Colors.white,
-          ),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF6366F1),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          elevation: 0,
-        ),
+    return [
+      const PageSectionLabel('Name'),
+      TextFormField(
+        controller: _nameController,
+        style: colors.body,
+        decoration: const InputDecoration(hintText: 'Name your persona'),
+        validator: (value) =>
+            value == null || value.trim().isEmpty ? 'Name is required' : null,
       ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // MANUAL MODE: Native form fields, Adopted Voice dropdown, Save button, Revert link
-  // ---------------------------------------------------------------------------
-  Widget _buildManualMode(
-      BuildContext context, List<VoiceProfile> allVoices, bool isDark) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          _isEditing ? 'Edit Persona Details' : 'Manual Setup',
-          style: GoogleFonts.poppins(
-            fontSize: 22,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.4,
-            color: isDark ? Colors.white : AppColors.lightTextPrimary,
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        // Persona Name
-        TextFormField(
-          controller: _nameController,
-          style: GoogleFonts.inter(
-            fontSize: 15,
-            color: isDark ? Colors.white : Colors.black87,
-          ),
-          decoration: _inputDecoration(
-            context,
-            labelText: 'Persona Name',
-            hintText: 'e.g. Zen Master Bodhi, Coding Mentor',
-            isDark: isDark,
-          ),
-          validator: (value) => value == null || value.trim().isEmpty
-              ? 'Name is required'
-              : null,
-        ),
-        const SizedBox(height: 16),
-
-        // Short Description
-        TextFormField(
-          controller: _descController,
-          style: GoogleFonts.inter(
-            fontSize: 15,
-            color: isDark ? Colors.white : Colors.black87,
-          ),
-          decoration: _inputDecoration(
-            context,
-            labelText: 'Short Description',
-            hintText: 'e.g. A serene guide offering tranquil reflection.',
-            isDark: isDark,
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Adopted Voice Selector (Direct dropdown form field, no wrapper box)
-        DropdownButtonFormField<String>(
-          initialValue: _selectedVoiceId,
-          isExpanded: true,
-          dropdownColor: isDark ? const Color(0xFF131726) : Colors.white,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded),
-          style: GoogleFonts.inter(
-            fontSize: 14.5,
-            color: isDark ? Colors.white : Colors.black87,
-          ),
-          decoration: _inputDecoration(
-            context,
-            labelText: 'Adopted Voice',
-            isDark: isDark,
-          ),
-          items: allVoices.map((voice) {
-            return DropdownMenuItem<String>(
+      const SizedBox(height: 16),
+      const PageSectionLabel('Description'),
+      TextFormField(
+        controller: _descController,
+        style: colors.body,
+        maxLines: 2,
+        decoration: const InputDecoration(hintText: 'Summarize the persona'),
+      ),
+      const SizedBox(height: 16),
+      const PageSectionLabel('Voice'),
+      DropdownButtonFormField<String>(
+        initialValue: _selectedVoiceId,
+        isExpanded: true,
+        dropdownColor: colors.surface,
+        style: colors.body,
+        decoration: const InputDecoration(),
+        items: [
+          for (final voice in allVoices)
+            DropdownMenuItem(
               value: voice.id,
               child: Text(
-                '${voice.name} (${voice.descriptor} • ${voice.gender.name})',
-                style: GoogleFonts.inter(
-                  fontSize: 14,
-                  color: isDark ? Colors.white : Colors.black87,
-                ),
-              ),
-            );
-          }).toList(),
-          onChanged: (val) {
-            if (val != null) {
-              setState(() => _selectedVoiceId = val);
-            }
-          },
-        ),
-        const SizedBox(height: 16),
-
-        // System Instruction / Prompt
-        TextFormField(
-          controller: _promptController,
-          maxLines: 8,
-          style: GoogleFonts.inter(
-            fontSize: 14.5,
-            height: 1.45,
-            color: isDark ? Colors.white : Colors.black87,
-          ),
-          decoration: _inputDecoration(
-            context,
-            labelText: 'System Instruction / Prompt',
-            hintText:
-                'Define role, vocal pacing, emotional delivery, and conversational turn rules.',
-            isDark: isDark,
-            alignLabelWithHint: true,
-          ),
-          validator: (value) => value == null || value.trim().isEmpty
-              ? 'System instruction is required'
-              : null,
-        ),
-        const SizedBox(height: 24),
-
-        // Save Button
-        SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: ElevatedButton(
-            onPressed: _save,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              elevation: 0,
-            ),
-            child: Text(
-              _isEditing ? 'Save Changes' : 'Save Persona',
-              style: GoogleFonts.inter(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
+                '${voice.name} · ${voice.descriptor}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        // Revert to AI Mode Link
-        Center(
-          child: TextButton.icon(
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              setState(() => _isManualMode = false);
-            },
-            icon: const Icon(
-              Icons.auto_awesome_rounded,
-              size: 16,
-              color: Color(0xFF818CF8),
-            ),
-            label: Text(
-              'Switch to AI mode',
-              style: GoogleFonts.inter(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: const Color(0xFF818CF8),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  InputDecoration _inputDecoration(
-    BuildContext context, {
-    required String labelText,
-    String? hintText,
-    required bool isDark,
-    bool alignLabelWithHint = false,
-  }) {
-    return InputDecoration(
-      labelText: labelText,
-      hintText: hintText,
-      alignLabelWithHint: alignLabelWithHint,
-      filled: true,
-      fillColor: isDark ? const Color(0xFF101422) : const Color(0xFFF8FAFC),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      labelStyle: GoogleFonts.inter(
-        fontSize: 13.5,
-        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+        ],
+        onChanged: (value) {
+          if (value != null) setState(() => _selectedVoiceId = value);
+        },
       ),
-      hintStyle: GoogleFonts.inter(
-        fontSize: 13.5,
-        color: isDark ? const Color(0xFF64748B) : Colors.black38,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(
-          color: isDark ? const Color(0xFF1E2638) : const Color(0xFFCBD5E1),
-          width: 1.0,
+      const SizedBox(height: 16),
+      const PageSectionLabel('Instructions'),
+      TextFormField(
+        controller: _promptController,
+        minLines: 5,
+        maxLines: 10,
+        style: colors.body,
+        decoration: const InputDecoration(
+          hintText: 'Set the role, tone, and conversation rules.',
         ),
+        validator: (value) => value == null || value.trim().isEmpty
+            ? 'System instruction is required'
+            : null,
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(
-          color: isDark ? const Color(0xFF1E2638) : const Color(0xFFCBD5E1),
-          width: 1.0,
-        ),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(
-          color: Color(0xFF6366F1),
-          width: 1.5,
-        ),
-      ),
-    );
+    ];
   }
 }

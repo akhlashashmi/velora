@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 enum SnackbarType { error, success, info }
 
-/// A minimal, clean, floating snackbar component matching the Velo AI design system.
+/// A minimal, clean, floating snackbar component matching the Velora design system.
 class AppSnackbar {
   AppSnackbar._();
 

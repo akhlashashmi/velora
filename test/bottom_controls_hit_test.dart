@@ -40,7 +40,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     // Verify text input sheet appeared
-    expect(find.text('Type to Velo AI'), findsOneWidget);
+    expect(find.text('Type to Velora'), findsOneWidget);
   });
 
   testWidgets('End Call button can be tapped when active', (tester) async {

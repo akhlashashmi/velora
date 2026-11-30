@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../models/session_state.dart';
 import '../providers/session_provider.dart';
 import '../services/app_logger.dart';
-import '../theme/app_colors.dart';
+import '../widgets/app_page.dart';
 import '../widgets/app_snackbar.dart';
+import '../widgets/settings_tile.dart';
 
 class LogsScreen extends ConsumerStatefulWidget {
   const LogsScreen({super.key});
@@ -18,8 +17,9 @@ class LogsScreen extends ConsumerStatefulWidget {
 }
 
 class _LogsScreenState extends ConsumerState<LogsScreen> {
-  final ScrollController _scrollController = ScrollController();
+  final _scrollController = ScrollController();
   bool _autoScroll = true;
+  String? _lastSeenEvent;
 
   @override
   void dispose() {
@@ -27,301 +27,244 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
     super.dispose();
   }
 
+  void _scrollToNewest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _autoScroll && _scrollController.hasClients) {
+        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = PageColors.of(context);
     final session = ref.watch(sessionProvider);
     final notifier = ref.read(sessionProvider.notifier);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final bool healthy =
+    final healthy =
         session.callState == LiveCallState.listening ||
         session.callState == LiveCallState.speaking;
 
-    return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF070912) : AppColors.lightBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back,
-            color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-          ),
-          onPressed: () => context.pop(),
+    return AppPage(
+      title: 'Diagnostics',
+      maxWidth: 860,
+      actions: [
+        PageIconButton(
+          icon: Icons.refresh_rounded,
+          tooltip: 'Reconnect call',
+          onPressed: () async {
+            await notifier.endCall();
+            if (mounted) await notifier.startCall();
+          },
         ),
-        title: Text(
-          'Diagnostic Logs',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600,
-            fontSize: 18,
-            color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-          ),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.copy_rounded, size: 20),
-            tooltip: 'Copy all logs',
-            color: const Color(0xFF94A3B8),
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: AppLogger.logs.join('\n')));
-              AppSnackbar.showSuccess(context, 'All logs copied to clipboard.');
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline_rounded, size: 22),
-            tooltip: 'Clear logs',
-            color: const Color(0xFF94A3B8),
-            onPressed: () {
-              AppLogger.clear();
-              setState(() {});
-              AppSnackbar.showSuccess(context, 'Logs cleared.');
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, size: 22),
-            tooltip: 'Reconnect Call',
-            color: const Color(0xFF818CF8),
-            onPressed: () async {
-              await notifier.endCall();
-              await notifier.startCall();
-            },
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
+      ],
       body: StreamBuilder<String>(
         stream: AppLogger.stream,
         builder: (context, snapshot) {
-          final currentLogs = AppLogger.logs;
+          final entries = List<String>.of(AppLogger.logs);
+          final lastEvent = entries.lastOrNull;
+          if (lastEvent != _lastSeenEvent) {
+            if (_lastSeenEvent != null && _autoScroll) _scrollToNewest();
+            _lastSeenEvent = lastEvent;
+          }
 
-          return Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Live Session Status Badges
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+          return CustomScrollView(
+            controller: _scrollController,
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                sliver: SliverList.list(
                   children: [
-                    _buildBadge('Model', 'gemini-3.8-live', Colors.cyanAccent),
-                    _buildBadge(
-                      'State',
-                      session.callState.name,
-                      healthy ? Colors.green : Colors.orange,
-                    ),
-                    _buildBadge(
-                      'Handshake',
-                      healthy ? 'Complete' : 'Pending',
-                      session.isSessionActive ? Colors.green : Colors.red,
-                    ),
-                    _buildBadge(
-                      'Sent',
-                      '${(session.audioBytesSent / 1024).toStringAsFixed(1)} KB',
-                      Colors.blue,
-                    ),
-                    _buildBadge(
-                      'Received',
-                      '${(session.audioBytesReceived / 1024).toStringAsFixed(1)} KB',
-                      Colors.purple,
-                    ),
-                    _buildBadge(
-                      'Mic',
-                      session.muted
-                          ? 'muted'
-                          : (session.isPlaying
-                              ? 'paused (Gemini speaking)'
-                              : 'open'),
-                      session.muted
-                          ? Colors.redAccent
-                          : (session.isPlaying ? Colors.orange : Colors.green),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // Interruption Switch
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F1424),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF1E2640)),
-                  ),
-                  child: SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text(
-                      'Allow interrupting Gemini (half-duplex bypass)',
-                      style: TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w500),
-                    ),
-                    subtitle: const Text(
-                      'Off = mic gates while Gemini speaks to prevent room echo.',
-                      style: TextStyle(fontSize: 11, color: Colors.white54),
-                    ),
-                    value: session.allowInterrupt,
-                    onChanged: notifier.setAllowInterrupt,
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                // Test Actions
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E3A8A),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          minimumSize: const Size.fromHeight(38),
-                        ),
-                        icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                        label: const Text('Test prompt', style: TextStyle(fontSize: 13)),
-                        onPressed: () {
-                          notifier.sendText('Hello! Introduce yourself briefly in one sentence.');
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF14532D),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          minimumSize: const Size.fromHeight(38),
-                        ),
-                        icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
-                        label: const Text('Done speaking', style: TextStyle(fontSize: 13)),
-                        onPressed: notifier.sendDoneSpeaking,
-                      ),
-                    ),
-                  ],
-                ),
-
-                if (session.error != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
-                    ),
-                    child: Text(
-                      'Session Error: ${session.error}',
-                      style: const TextStyle(color: Colors.redAccent, fontSize: 12),
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 14),
-
-                // Terminal Title and Autoscroll indicator
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Realtime Event Log (${currentLogs.length} entries)',
-                      style: GoogleFonts.inter(
-                        color: const Color(0xFF94A3B8),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => setState(() => _autoScroll = !_autoScroll),
-                      child: Row(
+                    const PageSectionLabel('Live session'),
+                    PagePanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            _autoScroll ? Icons.lock_clock_rounded : Icons.lock_open_rounded,
-                            size: 14,
-                            color: _autoScroll ? const Color(0xFF818CF8) : Colors.grey,
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: [
+                              Text(
+                                session.callState.name,
+                                style: colors.label.copyWith(
+                                  color: colors.accent,
+                                ),
+                              ),
+                              Text('gemini-3.8-live', style: colors.supporting),
+                            ],
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _autoScroll ? 'Auto-scroll on' : 'Auto-scroll off',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: _autoScroll ? const Color(0xFF818CF8) : Colors.grey,
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 16,
+                            runSpacing: 6,
+                            children: [
+                              Text(
+                                healthy
+                                    ? 'Handshake complete'
+                                    : 'Handshake pending',
+                                style: colors.caption,
+                              ),
+                              Text(
+                                'Sent ${(session.audioBytesSent / 1024).toStringAsFixed(1)} KB',
+                                style: colors.caption,
+                              ),
+                              Text(
+                                'Received ${(session.audioBytesReceived / 1024).toStringAsFixed(1)} KB',
+                                style: colors.caption,
+                              ),
+                              Text(
+                                session.muted
+                                    ? 'Mic muted'
+                                    : !session.allowInterrupt &&
+                                          session.isPlaying
+                                    ? 'Mic paused'
+                                    : 'Mic open',
+                                style: colors.caption,
+                              ),
+                            ],
+                          ),
+                          if (session.error != null) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              AppLogger.redact(session.error!),
+                              style: colors.supporting.copyWith(
+                                color: colors.danger,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    SettingsTile(
+                      icon: Icons.record_voice_over_rounded,
+                      title: 'Voice interruption',
+                      subtitle: 'Speak while Velora is replying',
+                      trailing: Switch.adaptive(
+                        value: session.allowInterrupt,
+                        onChanged: notifier.setAllowInterrupt,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () => notifier.sendText(
+                            'Hello! Introduce yourself briefly in one sentence.',
+                          ),
+                          child: const Text('Test prompt'),
+                        ),
+                        OutlinedButton(
+                          onPressed: notifier.sendDoneSpeaking,
+                          child: const Text('Done speaking'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text('Events · ${entries.length}', style: colors.label),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PageIconButton(
+                              icon: _autoScroll
+                                  ? Icons.vertical_align_bottom_rounded
+                                  : Icons.pause_rounded,
+                              tooltip: _autoScroll
+                                  ? 'Pause auto-scroll'
+                                  : 'Resume auto-scroll',
+                              onPressed: () {
+                                setState(() => _autoScroll = !_autoScroll);
+                                if (_autoScroll) _scrollToNewest();
+                              },
+                            ),
+                            PageIconButton(
+                              icon: Icons.copy_rounded,
+                              tooltip: 'Copy all logs',
+                              onPressed: entries.isEmpty
+                                  ? null
+                                  : () {
+                                      Clipboard.setData(
+                                        ClipboardData(text: entries.join('\n')),
+                                      );
+                                      AppSnackbar.showSuccess(
+                                        context,
+                                        'Logs copied to clipboard.',
+                                      );
+                                    },
+                            ),
+                            PageIconButton(
+                              icon: Icons.delete_outline_rounded,
+                              tooltip: 'Clear logs',
+                              onPressed: entries.isEmpty
+                                  ? null
+                                  : () {
+                                      AppLogger.clear();
+                                      setState(() {});
+                                      AppSnackbar.showSuccess(
+                                        context,
+                                        'Logs cleared.',
+                                      );
+                                    },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ],
                 ),
-                const SizedBox(height: 6),
-
-                // Console Output Window
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF030408),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF1E2235)),
-                    ),
-                    child: currentLogs.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'No logs recorded yet.',
-                              style: TextStyle(color: Colors.white38, fontSize: 12),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                sliver: entries.isEmpty
+                    ? const SliverToBoxAdapter(
+                        child: PageMessage(
+                          icon: Icons.terminal_rounded,
+                          title: 'No events yet',
+                          message: 'Live connection events will appear here.',
+                        ),
+                      )
+                    : SliverList.builder(
+                        itemCount: entries.length,
+                        itemBuilder: (context, index) {
+                          final entry = entries[index];
+                          final isError =
+                              entry.contains('[ERR]') ||
+                              entry.contains('Error');
+                          return DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.surface,
+                              border: Border(
+                                bottom: BorderSide(color: colors.border),
+                              ),
                             ),
-                          )
-                        : ListView.builder(
-                            controller: _scrollController,
-                            reverse: true, // keeps newest at bottom
-                            physics: const BouncingScrollPhysics(),
-                            itemCount: currentLogs.length,
-                            itemBuilder: (context, index) {
-                              final logItem = currentLogs[currentLogs.length - 1 - index];
-                              final isErr = logItem.contains('[ERR]') || logItem.contains('Error');
-                              final isWs = logItem.contains('[GeminiLive]');
-
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 2.0),
-                                child: SelectableText(
-                                  logItem,
-                                  style: TextStyle(
-                                    fontFamily: 'monospace',
-                                    fontSize: 11.5,
-                                    height: 1.4,
-                                    color: isErr
-                                        ? const Color(0xFFF87171)
-                                        : (isWs ? const Color(0xFF67E8F9) : const Color(0xFFCBD5E1)),
-                                  ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
+                              child: SelectableText(
+                                entry,
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 12,
+                                  height: 1.45,
+                                  color: isError ? colors.danger : colors.text,
                                 ),
-                              );
-                            },
-                          ),
-                  ),
-                ),
-              ],
-            ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildBadge(String label, String value, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        '$label: $value',
-        style: TextStyle(
-          color: color,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-        ),
       ),
     );
   }

@@ -5,8 +5,8 @@ import 'theme/app_theme.dart';
 import 'router.dart';
 import 'providers/settings_provider.dart';
 
-class VeloApp extends ConsumerWidget {
-  const VeloApp({super.key});
+class VeloraApp extends ConsumerWidget {
+  const VeloraApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -14,7 +14,7 @@ class VeloApp extends ConsumerWidget {
     final goRouter = ref.watch(goRouterProvider);
 
     return MaterialApp.router(
-      title: 'Velo AI',
+      title: 'Velora',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
