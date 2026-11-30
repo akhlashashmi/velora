@@ -775,7 +775,7 @@ class _ConversationCanvas extends ConsumerWidget {
                   entry.text.trim(),
                   style: GoogleFonts.inter(
                     fontSize: isUser ? 15.5 : 16.0,
-                    height: 1.55,
+                    height: isUser ? 1.55 : 1.35,
                     fontWeight: FontWeight.w400,
                     color: isUser
                         ? (isDark

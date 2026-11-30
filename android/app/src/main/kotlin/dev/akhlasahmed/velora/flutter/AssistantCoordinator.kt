@@ -16,7 +16,6 @@ import android.provider.Settings
 import android.service.voice.VoiceInteractionService
 import android.util.Log
 import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -76,8 +75,10 @@ object AssistantCoordinator {
     private var pendingMicResult: MethodChannel.Result? = null
     private var pendingNotificationResult: MethodChannel.Result? = null
     private var pendingLaunchRoute: String? = null
+    private var pendingForegroundStart: Pair<String, MethodChannel.Result>? = null
 
     private var sessionListener: ((AssistantPanelState) -> Unit)? = null
+    var closeSessionPanel: (() -> Unit)? = null
     private var serviceListener: ((AssistantPanelState) -> Unit)? = null
 
     @Volatile
@@ -129,6 +130,7 @@ object AssistantCoordinator {
     }
 
     fun invokeAssistant(context: Context, invocationId: String) {
+        if (currentState.active && currentState.invocationId != null) return
         Log.d("VeloraAssistant", "invokeAssistant id=$invocationId flutterReady=$flutterReady")
         val appCtx = context.applicationContext
         VeloraApplication.getOrCreateEngine(appCtx)
@@ -166,6 +168,22 @@ object AssistantCoordinator {
         }
         dispatchToFlutter("endAssistantSession", mapOf("invocationId" to invocationId))
     }
+
+    fun closeVoiceSession(invocationId: String) {
+        if (invocationId != activeInvocationId) return
+        endAssistantSession(invocationId)
+        closeSessionPanel?.invoke()
+        activityRef?.get()?.finishAndRemoveTask()
+    }
+
+    fun reportForegroundStart(id: String, started: Boolean) {
+        val request = pendingForegroundStart ?: return
+        if (request.first != id) return
+        pendingForegroundStart = null
+        request.second.success(started)
+    }
+
+    fun isForegroundStartPending(id: String): Boolean = pendingForegroundStart?.first == id
 
     fun notifyRoleChanged(isDefault: Boolean) {
         dispatchToFlutter("assistantRoleChanged", mapOf("isDefault" to isDefault))
@@ -234,8 +252,7 @@ object AssistantCoordinator {
         } else {
             true
         }
-        val notificationsEnabled =
-            NotificationManagerCompat.from(context).areNotificationsEnabled() && notifPermGranted
+        val notificationsEnabled = AssistantForegroundService.notificationsAvailable(context) && notifPermGranted
 
         return mapOf(
             "supported" to true,
@@ -303,14 +320,28 @@ object AssistantCoordinator {
                     return
                 }
                 val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
-                val started = AssistantForegroundService.start(
+                val id = args["invocationId"] as? String
+                if (id.isNullOrBlank() || pendingForegroundStart != null) {
+                    result.success(false)
+                    return
+                }
+                val request = id to result
+                pendingForegroundStart = request
+                val requested = AssistantForegroundService.start(
                     ctx,
-                    invocationId = args["invocationId"] as? String,
+                    invocationId = id,
                     personaName = args["personaName"] as? String ?: "Companion",
-                    voiceName = args["voiceName"] as? String ?: "Puck",
                     muted = args["muted"] as? Boolean ?: false,
                 )
-                result.success(started)
+                if (!requested) {
+                    reportForegroundStart(id, false)
+                } else {
+                    mainHandler.postDelayed({
+                        if (pendingForegroundStart === request) {
+                            reportForegroundStart(id, false)
+                        }
+                    }, 5_000L)
+                }
             }
             "updateSessionState" -> {
                 val args = call.arguments as? Map<*, *>
@@ -391,7 +422,7 @@ object AssistantCoordinator {
         val activity = activityRef?.get()
         val ctx = activity ?: appContext
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            val enabled = ctx != null && NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+            val enabled = ctx != null && AssistantForegroundService.notificationsAvailable(ctx)
             if (!enabled) openNotificationSettingsInternal(ctx)
             result.success(enabled)
             return
@@ -401,7 +432,7 @@ object AssistantCoordinator {
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
         ) {
-            val enabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+            val enabled = AssistantForegroundService.notificationsAvailable(ctx)
             if (!enabled) openNotificationSettingsInternal(ctx)
             result.success(enabled)
             return

@@ -202,4 +202,42 @@ void main() {
     expect(find.text('No matches found'), findsOneWidget);
     expect(find.text('Companion'), findsNothing);
   });
+
+  testWidgets(
+    'search bar hides when scrolling up and returns on scroll down',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final items = List.generate(
+        15,
+        (i) => summaryOf(
+          conversationOf(
+            id: i + 1,
+            personaId: 'companion',
+            personaName: 'Companion ${i + 1}',
+            voiceName: 'Puck',
+            preview: 'Conversation preview ${i + 1}',
+            startedAt: DateTime.now().subtract(Duration(minutes: i)),
+          ),
+        ),
+      );
+      await pumpHistory(tester, items);
+
+      final searchFinder = find.byType(TextField);
+      expect(searchFinder, findsOneWidget);
+      final initialTop = tester.getTopLeft(searchFinder).dy;
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -260));
+      await tester.pumpAndSettle();
+      expect(searchFinder, findsNothing);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 120));
+      await tester.pumpAndSettle();
+      expect(searchFinder, findsOneWidget);
+      expect(tester.getTopLeft(searchFinder).dy, closeTo(initialTop, 1.0));
+    },
+  );
 }

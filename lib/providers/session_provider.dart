@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -81,6 +82,7 @@ class SessionNotifier extends Notifier<SessionState> {
   String? _latestInvocationId;
   String? _activeAssistantInvocationId;
   bool _isAssistantOriginated = false;
+  Future<bool>? _foregroundStart;
   String? _assistantActionLabel;
   String? _assistantActionType;
   DateTime _lastNativeAudioSync = DateTime.fromMillisecondsSinceEpoch(0);
@@ -164,6 +166,7 @@ class SessionNotifier extends Notifier<SessionState> {
 
     _subscriptions.add(
       gemini.stateStream.listen((callState) {
+        if (_endingCall) return;
         state = state.copyWith(
           callState: callState,
           error: gemini.lastError,
@@ -173,7 +176,8 @@ class SessionNotifier extends Notifier<SessionState> {
         );
         if (callState == LiveCallState.error ||
             callState == LiveCallState.disconnected) {
-          unawaited(_stopAssistantForegroundIfNeeded());
+          unawaited(endCall(preserveError: true));
+          return;
         }
         _pushNativeAssistantState();
       }),
@@ -440,15 +444,30 @@ class SessionNotifier extends Notifier<SessionState> {
   }
 
   Future<void> _stopAssistantForegroundIfNeeded() async {
-    final stopForeground = _isAssistantOriginated;
-    if (!stopForeground && _activeAssistantInvocationId == null) return;
+    final foregroundStart = _foregroundStart;
+    if (foregroundStart == null && _activeAssistantInvocationId == null) return;
     _pushNativeAssistantState();
     _isAssistantOriginated = false;
     _activeAssistantInvocationId = null;
-    if (!stopForeground) return;
+    _foregroundStart = null;
+    if (foregroundStart == null) return;
     try {
+      await foregroundStart;
       await ref.read(assistantForegroundStopperProvider)();
     } catch (_) {}
+  }
+
+  Future<bool> _startForeground(
+    String invocationId,
+    Persona persona,
+    VoiceProfile voice,
+  ) {
+    return _foregroundStart = ref.read(assistantForegroundStarterProvider)(
+      invocationId: invocationId,
+      personaName: persona.name,
+      voiceName: voice.name,
+      muted: _audio.isMuted,
+    );
   }
 
   Future<void> startCall() async {
@@ -576,12 +595,11 @@ class SessionNotifier extends Notifier<SessionState> {
         return;
       }
 
-      final fgsStarted = await ref.read(assistantForegroundStarterProvider)(
-        invocationId: invocationId,
-        personaName: persona.name,
-        voiceName: voice.name,
-        muted: _audio.isMuted,
-      );
+      final fgsStarted = await _startForeground(invocationId, persona, voice);
+      if (_latestInvocationId != invocationId || !ref.mounted) {
+        await _stopAssistantForegroundIfNeeded();
+        return;
+      }
       if (!fgsStarted) {
         _assistantActionLabel = 'Open settings';
         _assistantActionType = 'assistantSettings';
@@ -589,11 +607,6 @@ class SessionNotifier extends Notifier<SessionState> {
           callState: LiveCallState.error,
           error: 'Could not start background assistant service.',
         );
-        _pushNativeAssistantState();
-        return;
-      }
-
-      if (_latestInvocationId != invocationId || !ref.mounted) {
         await _stopAssistantForegroundIfNeeded();
         return;
       }
@@ -630,13 +643,11 @@ class SessionNotifier extends Notifier<SessionState> {
 
   Future<void> endAssistantSession(String? invocationId) {
     if (invocationId != null &&
-        _activeAssistantInvocationId != null &&
-        invocationId != _activeAssistantInvocationId) {
+        invocationId != (_activeAssistantInvocationId ?? _latestInvocationId)) {
       return Future<void>.value();
     }
-    return _enqueueAssistantOp(() async {
-      await endCall();
-    });
+    _latestInvocationId = null;
+    return endCall();
   }
 
   Future<void> handleAssistantRoleChanged(bool isDefault) async {
@@ -687,6 +698,36 @@ class SessionNotifier extends Notifier<SessionState> {
           );
           if (status.isPermanentlyDenied) await openAppSettings();
           return;
+        }
+        final assistantStatus = await ref.read(assistantStatusReaderProvider)();
+        if (_endingCall || !state.isSessionActive) return;
+        if (assistantStatus.supported ||
+            (AssistantService.isAndroid && Platform.isAndroid)) {
+          final notificationsEnabled =
+              assistantStatus.notificationsEnabled ||
+              await AssistantService.requestNotificationPermission();
+          if (_endingCall || !state.isSessionActive) return;
+          if (!notificationsEnabled) {
+            state = state.copyWith(
+              callState: LiveCallState.error,
+              error:
+                  'Enable Velora notifications in Android Settings to start a voice call.',
+            );
+            return;
+          }
+          final callId = _activeAssistantInvocationId ??=
+              'call-${startedAt.microsecondsSinceEpoch}';
+          _pushNativeAssistantState();
+          final started = await _startForeground(callId, persona, voice);
+          if (_endingCall || !state.isSessionActive) return;
+          if (!started) {
+            state = state.copyWith(
+              callState: LiveCallState.error,
+              error:
+                  'Could not show the ongoing voice notification. Check Velora’s notification settings.',
+            );
+            return;
+          }
         }
       }
       if (invocationId != null && _latestInvocationId != invocationId) return;
@@ -769,16 +810,14 @@ class SessionNotifier extends Notifier<SessionState> {
     } catch (e) {
       if (_endingCall || state.callState == LiveCallState.disconnected) return;
       AppLogger.log('UI', 'Could not start the call: $e', isError: true);
-      await _gemini?.disconnect();
-      await _stopAssistantForegroundIfNeeded();
       state = state.copyWith(
         callState: LiveCallState.error,
         error: 'Could not start call: $e',
       );
-      _pushNativeAssistantState();
+      await endCall(preserveError: true);
     } finally {
       _startingCall = false;
-      if (!state.isSessionActive) {
+      if (!state.isSessionActive && !_endingCall) {
         _pendingTexts.clear();
         await _stopAssistantForegroundIfNeeded();
       }
@@ -787,7 +826,7 @@ class SessionNotifier extends Notifier<SessionState> {
     }
   }
 
-  Future<void> endCall() async {
+  Future<void> endCall({bool preserveError = false}) async {
     if (_endingCall) return;
     _endingCall = true;
     _pendingTexts.clear();
@@ -798,15 +837,18 @@ class SessionNotifier extends Notifier<SessionState> {
       await _historyStart;
       _finalizeStoredConversation();
       await _historyQueue;
-      state = state.copyWith(
-        callState: LiveCallState.disconnected,
-        userCaption: '',
-        modelCaption: '',
-      );
+      if (!preserveError || state.callState != LiveCallState.error) {
+        state = state.copyWith(
+          callState: LiveCallState.disconnected,
+          userCaption: '',
+          modelCaption: '',
+          clearError: true,
+        );
+      }
       _newTurnPending = true;
+    } finally {
       await _stopAssistantForegroundIfNeeded();
       _pushNativeAssistantState();
-    } finally {
       _endingCall = false;
     }
   }

@@ -49,6 +49,8 @@ class AppPage extends StatelessWidget {
     super.key,
     required this.title,
     required this.body,
+    this.titleWidget,
+    this.onBack,
     this.actions = const [],
     this.footer,
     this.maxWidth = 680,
@@ -57,6 +59,8 @@ class AppPage extends StatelessWidget {
   static const contentPadding = EdgeInsets.fromLTRB(16, 12, 16, 24);
 
   final String title;
+  final Widget? titleWidget;
+  final VoidCallback? onBack;
   final Widget body;
   final List<Widget> actions;
   final Widget? footer;
@@ -161,28 +165,32 @@ class AppPage extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                         child: Row(
                           children: [
-                            if (canPop) ...[
+                            if (onBack != null || canPop) ...[
                               PageIconButton(
                                 icon: Icons.arrow_back_rounded,
                                 tooltip: MaterialLocalizations.of(
                                   context,
                                 ).backButtonTooltip,
-                                onPressed: router != null
-                                    ? router.pop
-                                    : () => navigator?.maybePop(),
+                                onPressed:
+                                    onBack ??
+                                    (router != null
+                                        ? router.pop
+                                        : () => navigator?.maybePop()),
                               ),
                               const SizedBox(width: 10),
                             ],
                             Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  title,
-                                  style: colors.heading,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
+                              child:
+                                  titleWidget ??
+                                  Semantics(
+                                    header: true,
+                                    child: Text(
+                                      title,
+                                      style: colors.heading,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
                             ),
                             for (final action in actions) ...[
                               const SizedBox(width: 4),

@@ -61,6 +61,7 @@ void main() {
           return true;
         }),
         assistantForegroundStopperProvider.overrideWithValue(() async {
+          expect(audio.recording, isFalse);
           fgsStopCount++;
         }),
       ],
@@ -83,6 +84,7 @@ void main() {
     await startFuture;
 
     expect(fgsStartCount, 1);
+    expect(audio.recording, isTrue);
     expect(
       container.read(sessionProvider).callState,
       LiveCallState.listening,
@@ -125,10 +127,14 @@ void main() {
     await restartedPeer.acceptSetup();
     await restart;
     expect(fgsStartCount, 2);
+    expect(audio.recording, isTrue);
     expect(
       container.read(sessionProvider).callState,
       LiveCallState.listening,
     );
+    await notifier.endAssistantSession('inv-after-end');
+    expect(audio.recording, isFalse);
+    expect(fgsStopCount, 2);
   });
 
   test('missing prerequisites block capture with actionable error', () async {
@@ -243,6 +249,7 @@ void main() {
 
 class _FakeAudioService extends AudioService {
   bool _muted = false;
+  bool recording = false;
 
   @override
   bool get isAudioSupported => true;
@@ -257,10 +264,14 @@ class _FakeAudioService extends AudioService {
   Future<void> startRecording(
     void Function(Uint8List chunk) onChunk, {
     void Function()? onGateClosed,
-  }) async {}
+  }) async {
+    recording = true;
+  }
 
   @override
-  Future<void> stopRecording() async {}
+  Future<void> stopRecording() async {
+    recording = false;
+  }
 
   @override
   Future<void> clearBuffer() async {}

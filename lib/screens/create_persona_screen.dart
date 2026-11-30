@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +14,7 @@ import '../services/persona_generator_service.dart';
 import '../widgets/app_page.dart';
 import '../widgets/app_action_button.dart';
 import '../widgets/app_snackbar.dart';
+import '../widgets/floating_scroll_header.dart';
 
 class CreatePersonaScreen extends ConsumerStatefulWidget {
   final Persona? personaToEdit;
@@ -22,8 +26,11 @@ class CreatePersonaScreen extends ConsumerStatefulWidget {
       _CreatePersonaScreenState();
 }
 
-class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
+class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
+    with TickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
+  late final ScrollController _scrollController;
+  late final FloatingHeaderSnapConfiguration _snapConfig;
   late final TextEditingController _behaviorController;
   late final TextEditingController _nameController;
   late final TextEditingController _descController;
@@ -41,6 +48,11 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
   @override
   void initState() {
     super.initState();
+    _scrollController = ScrollController();
+    _snapConfig = FloatingHeaderSnapConfiguration(
+      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 260),
+    );
     final toEdit = widget.personaToEdit;
     _isEditing = toEdit != null;
     _isPreset = _isEditing && Persona.presets.any((p) => p.id == toEdit!.id);
@@ -59,6 +71,7 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _behaviorController.dispose();
     _nameController.dispose();
     _descController.dispose();
@@ -228,86 +241,126 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
+        child: CustomScrollView(
+          controller: _scrollController,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: AppPage.contentPadding,
-          children: [
-            SegmentedButton<bool>(
-              expandedInsets: EdgeInsets.zero,
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: false, label: Text('AI assisted')),
-                ButtonSegment(value: true, label: Text('Manual')),
-              ],
-              selected: {_isManualMode},
-              onSelectionChanged: _isGenerating
-                  ? null
-                  : (selection) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _isManualMode = selection.single);
-                    },
-            ),
-            const SizedBox(height: 20),
-            if (_isManualMode)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: _manualFields(colors),
-              )
-            else ...[
-              const PageSectionLabel('Assistant behavior'),
-              TextField(
-                controller: _behaviorController,
-                enabled: !_isGenerating,
-                minLines: 4,
-                maxLines: 8,
-                style: colors.body,
-                decoration: InputDecoration(
-                  hintText: _isEditing
-                      ? 'Describe what you want to change'
-                      : 'For example, a calm tutor who walks me through one idea at a time.',
-                ),
-              ),
-              if (_isGenerating) ...[
-                const SizedBox(height: 12),
-                const LinearProgressIndicator(),
-              ],
-              if (hasDraft) ...[
-                const SizedBox(height: 20),
-                PagePanel(
-                  child: Row(
-                    children: [
-                      const PageIcon(
-                        Icons.record_voice_over_outlined,
-                        selected: true,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(_nameController.text, style: colors.label),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Voice · ${VoiceProfile.getById(_selectedVoiceId).name}',
-                              style: colors.supporting,
-                            ),
-                          ],
-                        ),
-                      ),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          slivers: [
+            SliverPersistentHeader(
+              floating: true,
+              delegate: FloatingScrollHeaderDelegate(
+                vsync: this,
+                snapConfig: _snapConfig,
+                rebuildKey: _isManualMode,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: SegmentedButton<bool>(
+                    expandedInsets: EdgeInsets.zero,
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('AI assisted')),
+                      ButtonSegment(value: true, label: Text('Manual')),
                     ],
+                    selected: {_isManualMode},
+                    onSelectionChanged: _isGenerating
+                        ? null
+                        : (selection) {
+                            HapticFeedback.selectionClick();
+                            setState(() => _isManualMode = selection.single);
+                            if (_scrollController.hasClients &&
+                                _scrollController.offset > 0) {
+                              unawaited(
+                                _scrollController.animateTo(
+                                  0,
+                                  duration: const Duration(milliseconds: 300),
+                                  curve: Curves.easeOutCubic,
+                                ),
+                              );
+                            }
+                          },
                   ),
                 ),
-                const SizedBox(height: 10),
-                OutlinedButton(
-                  onPressed: _isGenerating ? null : _craftWithAi,
-                  child: const Text('Regenerate'),
+              ),
+            ),
+            SliverPadding(
+              padding: AppPage.contentPadding,
+              sliver: SliverList(
+                delegate: SliverChildListDelegate(
+                  _isManualMode
+                      ? _manualFields(colors)
+                      : _aiAssistedFields(colors, hasDraft),
                 ),
-              ],
-            ],
+              ),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  List<Widget> _aiAssistedFields(PageColors colors, bool hasDraft) {
+    final items = <Widget>[
+      const PageSectionLabel('Assistant behavior'),
+      TextField(
+        controller: _behaviorController,
+        enabled: !_isGenerating,
+        minLines: 4,
+        maxLines: 8,
+        style: colors.body,
+        decoration: InputDecoration(
+          hintText: _isEditing
+              ? 'Describe what you want to change'
+              : 'For example, a calm tutor who walks me through one idea at a time.',
+        ),
+      ),
+      if (_isGenerating) ...[
+        const SizedBox(height: 12),
+        const LinearProgressIndicator(),
+      ],
+      if (hasDraft) ...[
+        const SizedBox(height: 20),
+        PagePanel(
+          child: Row(
+            children: [
+              const PageIcon(
+                Icons.record_voice_over_outlined,
+                selected: true,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_nameController.text, style: colors.label),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Voice · ${VoiceProfile.getById(_selectedVoiceId).name}',
+                      style: colors.supporting,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          onPressed: _isGenerating ? null : _craftWithAi,
+          child: const Text('Regenerate'),
+        ),
+      ],
+    ];
+
+    return [
+      for (var i = 0; i < items.length; i++)
+        StaggeredCardEntrance(
+          key: ValueKey('ai_$i'),
+          index: i,
+          child: items[i],
+        ),
+    ];
   }
 
   List<Widget> _manualFields(PageColors colors) {
@@ -316,7 +369,7 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
       ...VoiceProfile.maleVoices,
     ];
 
-    return [
+    final fields = [
       const PageSectionLabel('Name'),
       TextFormField(
         controller: _nameController,
@@ -370,6 +423,15 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen> {
             ? 'System instruction is required'
             : null,
       ),
+    ];
+
+    return [
+      for (var i = 0; i < fields.length; i++)
+        StaggeredCardEntrance(
+          key: ValueKey('manual_$i'),
+          index: i,
+          child: fields[i],
+        ),
     ];
   }
 }

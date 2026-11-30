@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +9,7 @@ import '../providers/history_provider.dart';
 import '../services/error_service.dart';
 import '../widgets/app_page.dart';
 import '../widgets/app_snackbar.dart';
+import '../widgets/floating_scroll_header.dart';
 import '../widgets/open_saved_conversation.dart';
 
 class ConversationHistoryScreen extends ConsumerStatefulWidget {
@@ -19,7 +21,8 @@ class ConversationHistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _ConversationHistoryScreenState
-    extends ConsumerState<ConversationHistoryScreen> {
+    extends ConsumerState<ConversationHistoryScreen>
+    with TickerProviderStateMixin {
   static const List<String> _months = [
     'Jan',
     'Feb',
@@ -36,10 +39,23 @@ class _ConversationHistoryScreenState
   ];
 
   final TextEditingController _searchController = TextEditingController();
+  late final ScrollController _scrollController;
+  late final FloatingHeaderSnapConfiguration _snapConfig;
   String _query = '';
 
   @override
+  void initState() {
+    super.initState();
+    _scrollController = ScrollController();
+    _snapConfig = FloatingHeaderSnapConfiguration(
+      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 260),
+    );
+  }
+
+  @override
   void dispose() {
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -134,72 +150,99 @@ class _ConversationHistoryScreenState
           onPressed: _confirmDeleteAll,
         ),
       ],
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              onChanged: (value) => setState(() => _query = value),
-              style: colors.body,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: 'Search inside conversations',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _query = '');
-                        },
-                      ),
+      body: CustomScrollView(
+        controller: _scrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        slivers: [
+          SliverPersistentHeader(
+            floating: true,
+            delegate: FloatingScrollHeaderDelegate(
+              vsync: this,
+              snapConfig: _snapConfig,
+              height: 76,
+              rebuildKey: _query,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _query = value),
+                  style: colors.body,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Search inside conversations',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _query = '');
+                            },
+                          ),
+                  ),
+                ),
               ),
             ),
           ),
-          Expanded(
-            child: history.when(
-              loading: () => const Center(
-                child: CircularProgressIndicator(strokeWidth: 2),
+          ...history.when(
+            loading: () => const [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
               ),
-              error: (error, _) {
-                ErrorService.formatAndLogError(error, source: 'History');
-                return PageMessage(
-                  icon: Icons.error_outline_rounded,
-                  title: 'Could not load history',
-                  action: OutlinedButton(
-                    onPressed: () =>
-                        ref.invalidate(conversationHistoryProvider(_query)),
-                    child: const Text('Try again'),
+            ],
+            error: (error, _) {
+              ErrorService.formatAndLogError(error, source: 'History');
+              return [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: PageMessage(
+                    icon: Icons.error_outline_rounded,
+                    title: 'Could not load history',
+                    action: OutlinedButton(
+                      onPressed: () =>
+                          ref.invalidate(conversationHistoryProvider(_query)),
+                      child: const Text('Try again'),
+                    ),
                   ),
-                );
-              },
-              data: (items) {
-                if (items.isEmpty) {
-                  return PageMessage(
-                    icon: hasQuery
-                        ? Icons.search_off_rounded
-                        : Icons.history_rounded,
-                    title: hasQuery
-                        ? 'No matches found'
-                        : 'No conversations yet',
-                    message: hasQuery
-                        ? 'Try a different word or phrase.'
-                        : 'Your completed voice calls will appear here.',
-                  );
-                }
-                return _buildList(items);
-              },
-            ),
+                ),
+              ];
+            },
+            data: (items) {
+              if (items.isEmpty) {
+                return [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: PageMessage(
+                      icon: hasQuery
+                          ? Icons.search_off_rounded
+                          : Icons.history_rounded,
+                      title: hasQuery
+                          ? 'No matches found'
+                          : 'No conversations yet',
+                      message: hasQuery
+                          ? 'Try a different word or phrase.'
+                          : 'Your completed voice calls will appear here.',
+                    ),
+                  ),
+                ];
+              }
+              return [_buildSliverList(items)];
+            },
           ),
         ],
       ),
     );
   }
 
-  Widget _buildList(List<ConversationSummary> items) {
+  Widget _buildSliverList(List<ConversationSummary> items) {
     final rows = <Object>[];
     String? lastLabel;
     for (final item in items) {
@@ -211,31 +254,40 @@ class _ConversationHistoryScreenState
       rows.add(item);
     }
 
-    return ListView.builder(
+    return SliverPadding(
       padding: AppPage.contentPadding,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final row = rows[index];
-        if (row is String) {
-          return Padding(
-            padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
-            child: PageSectionLabel(row),
-          );
-        }
+      sliver: SliverList.builder(
+        itemCount: rows.length,
+        itemBuilder: (context, index) {
+          final row = rows[index];
+          if (row is String) {
+            return StaggeredCardEntrance(
+              key: ValueKey('header_${_query}_$row'),
+              index: index,
+              child: Padding(
+                padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
+                child: PageSectionLabel(row),
+              ),
+            );
+          }
 
-        final summary = row as ConversationSummary;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _ConversationCard(
-            summary: summary,
-            timeLabel: _timeLabel(summary.startedAt),
-            durationLabel: _durationLabel(summary.durationSeconds),
-            onTap: () => openSavedConversation(context, ref, summary.id),
-            onDelete: () => _confirmDelete(summary),
-          ),
-        );
-      },
+          final summary = row as ConversationSummary;
+          return StaggeredCardEntrance(
+            key: ValueKey('conv_${_query}_${summary.id}'),
+            index: index,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _ConversationCard(
+                summary: summary,
+                timeLabel: _timeLabel(summary.startedAt),
+                durationLabel: _durationLabel(summary.durationSeconds),
+                onTap: () => openSavedConversation(context, ref, summary.id),
+                onDelete: () => _confirmDelete(summary),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

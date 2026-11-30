@@ -28,6 +28,7 @@ class AudioService {
 
   AudioRecorder? _recorder;
   StreamSubscription<Uint8List>? _recordSub;
+  Future<void>? _captureOperation;
   final List<int> _captureBuffer = <int>[];
   final _speechGate = MicrophoneSpeechGate();
 
@@ -116,8 +117,9 @@ class AudioService {
   Future<void> startRecording(
     void Function(Uint8List chunk) onAudioChunk, {
     VoidCallback? onGateClosed,
-  }) async {
-    await stopRecording();
+  }) => _queueCaptureOperation(() async {
+    await _stopRecording();
+    if (_disposed) return;
     AppLogger.log(
       'AudioManager',
       'Starting 16 kHz mic capture (echo cancel + noise suppression)...',
@@ -199,7 +201,7 @@ class AudioService {
         AppLogger.log('AudioManager', 'Mic stream error: $e', isError: true);
       },
     );
-  }
+  });
 
   void toggleMute() {
     _isMuted = !_isMuted;
@@ -208,18 +210,48 @@ class AudioService {
     AppLogger.log('AudioManager', 'Mute state: $_isMuted');
   }
 
-  Future<void> stopRecording() async {
-    await _recordSub?.cancel();
+  Future<void> _queueCaptureOperation(Future<void> Function() operation) {
+    final pending = _captureOperation;
+    final next = pending == null
+        ? operation()
+        : pending.then((_) => operation(), onError: (Object _) => operation());
+    _captureOperation = next;
+    void clearOperation() {
+      if (identical(_captureOperation, next)) _captureOperation = null;
+    }
+    unawaited(next.then((_) => clearOperation(), onError: (Object _) {
+      clearOperation();
+    }));
+    return next;
+  }
+
+  Future<void> stopRecording() => _queueCaptureOperation(_stopRecording);
+
+  Future<void> _stopRecording() async {
+    final subscription = _recordSub;
     _recordSub = null;
     _captureBuffer.clear();
     _speechGate.reset();
     final recorder = _recorder;
     _recorder = null;
-    if (recorder != null) {
-      try {
-        await recorder.stop();
-        await recorder.dispose();
-      } catch (_) {}
+    try {
+      await subscription?.cancel();
+    } catch (error) {
+      AppLogger.log('AudioManager', 'Could not cancel the mic stream: $error', isError: true);
+    } finally {
+      if (recorder != null) {
+        try {
+          await recorder.stop();
+        } catch (_) {
+          // The recorder may have failed during startup.
+        } finally {
+          try {
+            await recorder.dispose();
+          } catch (error) {
+            AppLogger.log('AudioManager', 'Could not dispose the recorder: $error', isError: true);
+          }
+        }
+      }
     }
   }
 

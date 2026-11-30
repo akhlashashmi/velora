@@ -59,10 +59,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         if (mounted) context.go('/home');
       });
     } else {
-      _timer = Timer(const Duration(milliseconds: 2500), () {
-        if (mounted) context.go('/home');
-      });
+      _timer = Timer(const Duration(milliseconds: 1200), _openStartPage);
     }
+  }
+
+  void _openStartPage() {
+    if (!mounted) return;
+    context.go('/home');
   }
 
   @override
