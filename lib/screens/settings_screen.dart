@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
-import '../models/voice_profile.dart';
+import '../providers/history_provider.dart';
 import '../providers/session_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/voice_provider.dart';
-import '../services/assistant_service.dart';
 import '../services/gemini_api_checker.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_page.dart';
 import '../widgets/settings_tile.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -23,238 +21,125 @@ class SettingsScreen extends ConsumerWidget {
     final voice = ref.watch(selectedVoiceProvider);
     final persona = ref.watch(selectedPersonaProvider);
     final language = ref.watch(languageProvider);
-    final session = ref.watch(sessionProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.lightBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        title: Text(
-          'Settings',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600,
-            fontSize: 22,
-            color:
-                isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-          ),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-        children: [
-          SettingsTile(
-            icon: Icons.key,
-            title: 'Gemini API Key',
-            subtitle: (apiKey?.isEmpty ?? true)
-                ? 'Not configured'
-                : apiKey!.length > 12
-                    ? '••••••••${apiKey.substring(apiKey.length - 4)}'
-                    : 'Saved',
-            onTap: () => context.push('/settings/api-key'),
-          ),
-          const SizedBox(height: 10),
-          const _ConnectionTestTile(),
-
-          const SizedBox(height: 24),
-          _sectionHeader(
-            context,
-            isDark,
-            'System Voice Assistant',
-            'Make Velo AI your phone\'s default assistant app',
-          ),
-          const SizedBox(height: 8),
-          SettingsTile(
-            icon: Icons.assistant_rounded,
-            title: 'Digital Assistant',
-            subtitle: 'Android Settings',
-            onTap: () => AssistantService.openAssistantSettings(),
-          ),
-          const SizedBox(height: 10),
-          SettingsTile(
-            icon: Icons.record_voice_over_rounded,
-            title: 'Voice Interruption',
-            subtitle: session.allowInterrupt ? 'Barge-in on' : 'Half-duplex',
-            trailing: Switch.adaptive(
-              value: session.allowInterrupt,
-              activeTrackColor: AppColors.primary,
-              onChanged: (val) {
-                ref.read(sessionProvider.notifier).setAllowInterrupt(val);
-              },
-            ),
-            onTap: () {
-              ref
-                  .read(sessionProvider.notifier)
-                  .setAllowInterrupt(!session.allowInterrupt);
-            },
-          ),
-          
-          const SizedBox(height: 24),
-          _sectionHeader(
-            context,
-            isDark,
-            'Role & Language',
-            'How your AI assistant behaves',
-          ),
-          const SizedBox(height: 8),
-          SettingsTile(
-            icon: persona.iconData,
-            title: 'Persona',
-            subtitle: persona.name,
-            onTap: () => context.push('/settings/personas'),
-          ),
-          const SizedBox(height: 10),
-          SettingsTile(
-            icon: Icons.language_rounded,
-            title: 'Language',
-            subtitle: language,
-            onTap: () => context.push('/settings/language'),
-          ),
-
-          const SizedBox(height: 24),
-          _sectionHeader(
-            context,
-            isDark,
-            'Assistant Voice',
-            'Voice and gender of the AI',
-          ),
-          const SizedBox(height: 8),
-          _GenderCard(
-            context,
-            title: 'Male Assistant',
-            subtitle: 'Puck, Charon, Fenrir...',
-            isSelected: voice.gender == VoiceGender.male,
-            isDark: isDark,
-            icon: Icons.man_rounded,
-            onTap: () {
-              if (voice.gender != VoiceGender.male) {
-                ref
-                    .read(settingsProvider.notifier)
-                    .updateVoiceId(VoiceProfile.maleVoices.first.id);
-              }
-              context.push('/settings/voice');
-            },
-          ),
-          const SizedBox(height: 10),
-          _GenderCard(
-            context,
-            title: 'Female Assistant',
-            subtitle: 'Kore, Aoede, Leda...',
-            isSelected: voice.gender == VoiceGender.female,
-            isDark: isDark,
-            icon: Icons.woman_rounded,
-            onTap: () {
-              if (voice.gender != VoiceGender.female) {
-                ref
-                    .read(settingsProvider.notifier)
-                    .updateVoiceId(VoiceProfile.femaleVoices.first.id);
-              }
-              context.push('/settings/voice');
-            },
-          ),
-          const SizedBox(height: 10),
-          SettingsTile(
-            icon: Icons.graphic_eq_rounded,
-            title: 'Current Voice',
-            subtitle: '${voice.name} (${voice.descriptor})',
-            onTap: () => context.push('/settings/voice'),
-          ),
-          
-          const SizedBox(height: 24),
-          _sectionHeader(
-            context,
-            isDark,
-            'Appearance',
-            'Professional dark and light themes',
-          ),
-          const SizedBox(height: 8),
-          SettingsTile(
-            icon: Icons.palette_outlined,
-            title: 'Theme',
-            subtitle: switch (themeMode) {
-              ThemeMode.light => 'Light',
-              ThemeMode.dark => 'Dark',
-              ThemeMode.system => 'System',
-            },
-            onTap: () => context.push('/settings/theme'),
-          ),
-          const SizedBox(height: 24),
-          _sectionHeader(
-            context,
-            isDark,
-            'Diagnostics & Logs',
-            'Live traffic, connection events, and system logs',
-          ),
-          const SizedBox(height: 8),
-          SettingsTile(
-            icon: Icons.terminal_rounded,
-            title: 'Diagnostic Logs',
-            subtitle: 'Live events',
-            onTap: () => context.push('/settings/logs'),
-          ),
-          const SizedBox(height: 32),
-          Center(
-            child: Column(
-              children: [
-                Text(
-                  'Powered by gemini-3.8-live',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: isDark
-                        ? AppColors.darkTextTertiary
-                        : AppColors.lightTextTertiary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Realtime bidirectional audio · 24 kHz output',
-                  style: GoogleFonts.inter(
-                    fontSize: 11,
-                    color: isDark
-                        ? AppColors.darkTextTertiary
-                        : AppColors.lightTextTertiary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ].animate(interval: 30.ms).fadeIn(duration: 180.ms).slideY(begin: 0.06, duration: 200.ms, curve: Curves.easeOut),
-      ),
+    final allowInterrupt = ref.watch(
+      sessionProvider.select((state) => state.allowInterrupt),
     );
-  }
+    final conversationCount = ref.watch(conversationCountProvider);
 
-  Widget _sectionHeader(
-    BuildContext context,
-    bool isDark,
-    String title,
-    String subtitle,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return AppPage(
+      title: 'Settings',
+      body: ListView(
+        padding: AppPage.contentPadding,
         children: [
-          Text(
-            title,
-            style: GoogleFonts.poppins(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w600,
-              color:
-                  isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-            ),
+          _SettingsGroup(
+            label: 'Connection',
+            children: [
+              SettingsTile(
+                grouped: true,
+                icon: Icons.key_rounded,
+                title: 'Gemini API key',
+                subtitle: (apiKey?.isEmpty ?? true)
+                    ? 'Not configured'
+                    : apiKey!.length > 12
+                    ? 'Saved · ••••${apiKey.substring(apiKey.length - 4)}'
+                    : 'Saved',
+                onTap: () => context.push('/settings/api-key'),
+              ),
+              const _ConnectionTestTile(),
+            ],
           ),
-          const SizedBox(height: 1),
-          Text(
-            subtitle,
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              color:
-                  isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
-            ),
+          const SizedBox(height: 20),
+          _SettingsGroup(
+            label: 'Assistant',
+            children: [
+              SettingsTile(
+                grouped: true,
+                icon: persona.iconData,
+                title: 'Persona',
+                subtitle: persona.name,
+                onTap: () => context.push('/settings/personas'),
+              ),
+              SettingsTile(
+                grouped: true,
+                icon: Icons.graphic_eq_rounded,
+                title: 'Voice',
+                subtitle: '${voice.name} · ${voice.descriptor}',
+                onTap: () => context.push('/settings/voice'),
+              ),
+              SettingsTile(
+                grouped: true,
+                icon: Icons.language_rounded,
+                title: 'Language',
+                subtitle: language,
+                onTap: () => context.push('/settings/language'),
+              ),
+              SettingsTile(
+                grouped: true,
+                icon: Icons.record_voice_over_rounded,
+                title: 'Voice interruption',
+                subtitle: 'Speak while Velora is replying',
+                trailing: Switch.adaptive(
+                  value: allowInterrupt,
+                  activeTrackColor: AppColors.primary,
+                  onChanged: ref
+                      .read(sessionProvider.notifier)
+                      .setAllowInterrupt,
+                ),
+                onTap: () => ref
+                    .read(sessionProvider.notifier)
+                    .setAllowInterrupt(!allowInterrupt),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _SettingsGroup(
+            label: 'Preferences',
+            children: [
+              SettingsTile(
+                grouped: true,
+                icon: Icons.palette_outlined,
+                title: 'Appearance',
+                subtitle: switch (themeMode) {
+                  ThemeMode.light => 'Light',
+                  ThemeMode.dark => 'Dark',
+                  ThemeMode.system => 'System',
+                },
+                onTap: () => context.push('/settings/theme'),
+              ),
+              SettingsTile(
+                grouped: true,
+                icon: Icons.history_rounded,
+                title: 'Conversation history',
+                subtitle: conversationCount.when(
+                  data: (count) => count == 1
+                      ? '1 saved conversation'
+                      : '$count saved conversations',
+                  loading: () => 'Loading…',
+                  error: (_, _) => 'Unavailable',
+                ),
+                onTap: () => context.push('/settings/history'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _SettingsGroup(
+            label: 'System',
+            children: [
+              SettingsTile(
+                grouped: true,
+                icon: Icons.assistant_outlined,
+                title: 'Digital assistant',
+                subtitle: 'System assistant setup and status',
+                onTap: () => context.push('/settings/assistant'),
+              ),
+              SettingsTile(
+                grouped: true,
+                icon: Icons.terminal_rounded,
+                title: 'Diagnostic logs',
+                subtitle: 'Live connection events',
+                onTap: () => context.push('/settings/logs'),
+              ),
+            ],
           ),
         ],
       ),
@@ -262,7 +147,43 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-/// Runs a REAL network request against the Gemini API to validate the key.
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({required this.label, required this.children});
+
+  final String label;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PageColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageSectionLabel(label),
+        PagePanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var index = 0; index < children.length; index++) ...[
+                if (index > 0)
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: 14,
+                    endIndent: 14,
+                    color: colors.border,
+                  ),
+                children[index],
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Runs a network request against the Gemini API to validate the key.
 class _ConnectionTestTile extends ConsumerStatefulWidget {
   const _ConnectionTestTile();
 
@@ -279,10 +200,7 @@ class _ConnectionTestTileState extends ConsumerState<_ConnectionTestTile> {
     final apiKey = ref.read(apiKeyProvider) ?? '';
     if (apiKey.trim().isEmpty) {
       setState(() {
-        _result = const ConnectionTestResult(
-          false,
-          'No API key saved.',
-        );
+        _result = const ConnectionTestResult(false, 'No API key saved.');
       });
       return;
     }
@@ -314,8 +232,9 @@ class _ConnectionTestTileState extends ConsumerState<_ConnectionTestTile> {
     }
 
     return SettingsTile(
+      grouped: true,
       icon: Icons.wifi_tethering_rounded,
-      title: 'Test Connection',
+      title: 'Test connection',
       subtitle: subtitle ?? 'Verify key',
       trailing: _testing
           ? const SizedBox(
@@ -324,118 +243,13 @@ class _ConnectionTestTileState extends ConsumerState<_ConnectionTestTile> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : result == null
-              ? null
-              : Icon(
-                  result.ok
-                      ? Icons.check_circle_rounded
-                      : Icons.cancel_rounded,
-                  color: statusColor,
-                  size: 20,
-                ),
-      onTap: _testing ? null : _runTest,
-    );
-  }
-}
-
-class _GenderCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final bool isSelected;
-  final bool isDark;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _GenderCard(
-    BuildContext context, {
-    required this.title,
-    required this.subtitle,
-    required this.isSelected,
-    required this.isDark,
-    required this.icon,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkCard : const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isSelected
-                  ? AppColors.primary
-                  : (isDark
-                      ? AppColors.darkCardBorder
-                      : const Color(0xFFE2E8F0)),
-              width: isSelected ? 1.8 : 1.0,
+          ? null
+          : Icon(
+              result.ok ? Icons.check_circle_rounded : Icons.cancel_rounded,
+              color: statusColor,
+              size: 20,
             ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: AppColors.primaryGradient,
-                ),
-                child: Icon(icon, color: Colors.white, size: 20),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      title,
-                      style: GoogleFonts.inter(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: isDark
-                            ? AppColors.darkTextPrimary
-                            : AppColors.lightTextPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        subtitle,
-                        textAlign: TextAlign.end,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          color: isDark
-                              ? AppColors.darkTextSecondary
-                              : AppColors.lightTextSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Icon(
-                isSelected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                color: isSelected
-                    ? AppColors.primary
-                    : (isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.lightTextSecondary),
-                size: 20,
-              ),
-            ],
-          ),
-        ),
-      ),
+      onTap: _testing ? null : _runTest,
     );
   }
 }
