@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../models/live_model.dart';
 import '../models/voice_profile.dart';
 import 'app_logger.dart';
 import 'audio_service.dart';
@@ -48,6 +49,7 @@ class VoicePreviewService extends ChangeNotifier {
     required VoiceProfile voice,
     required String apiKey,
     required String language,
+    String? modelId,
   }) {
     if (_disposed) return Future<void>.value();
     final request = ++_request;
@@ -80,6 +82,7 @@ class VoicePreviewService extends ChangeNotifier {
             : 'Hi! This is a sample of my voice. Let’s talk whenever you’re ready.';
         final gemini = GeminiLiveService(
           apiKey: apiKey,
+          modelId: modelId ?? LiveModelOption.gemini4Live.apiModelId,
           voiceName: voice.geminiVoiceName,
           enableTranscription: false,
           systemPrompt:

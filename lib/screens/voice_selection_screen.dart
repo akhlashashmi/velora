@@ -16,7 +16,14 @@ import '../widgets/floating_scroll_header.dart';
 import '../widgets/voice_profile_card.dart';
 
 class VoiceSelectionScreen extends ConsumerStatefulWidget {
-  const VoiceSelectionScreen({super.key});
+  const VoiceSelectionScreen({
+    super.key,
+    this.initialVoiceId,
+    this.onVoiceSelected,
+  });
+
+  final String? initialVoiceId;
+  final ValueChanged<VoiceProfile>? onVoiceSelected;
 
   @override
   ConsumerState<VoiceSelectionScreen> createState() =>
@@ -64,10 +71,14 @@ class _VoiceSelectionScreenState extends ConsumerState<VoiceSelectionScreen>
       );
       return;
     }
+    final model = ref.read(selectedModelProvider);
     await _preview.play(
       voice: profile,
       apiKey: apiKey,
       language: ref.read(languageProvider),
+      modelId: profile.requiresGemini4 && model.id != 'gemini-4-live'
+          ? 'models/gemini-4-live'
+          : model.apiModelId,
     );
   }
 
@@ -89,7 +100,8 @@ class _VoiceSelectionScreenState extends ConsumerState<VoiceSelectionScreen>
 
   @override
   Widget build(BuildContext context) {
-    final selectedId = ref.watch(selectedVoiceIdProvider);
+    final isPickerMode = widget.onVoiceSelected != null;
+    final selectedId = widget.initialVoiceId ?? ref.watch(selectedVoiceIdProvider);
     final callActive = ref.watch(
       sessionProvider.select((state) => state.isSessionActive),
     );
@@ -102,8 +114,11 @@ class _VoiceSelectionScreenState extends ConsumerState<VoiceSelectionScreen>
     return ListenableBuilder(
       listenable: _preview,
       builder: (context, _) => AppPage(
-        title: 'Assistant voice',
-        footer: AppActionButton(onPressed: () => context.pop(), label: 'Done'),
+        title: isPickerMode ? 'Choose voice' : 'Assistant voice',
+        footer: AppActionButton(
+          onPressed: () => Navigator.of(context).pop(),
+          label: 'Done',
+        ),
         body: CustomScrollView(
           controller: _scrollController,
           physics: const BouncingScrollPhysics(
@@ -180,9 +195,16 @@ class _VoiceSelectionScreenState extends ConsumerState<VoiceSelectionScreen>
                       onPreview: callActive
                           ? null
                           : () => _playPreview(profile),
-                      onTap: () => ref
-                          .read(settingsProvider.notifier)
-                          .updateVoiceId(profile.id),
+                      onTap: () {
+                        if (isPickerMode) {
+                          widget.onVoiceSelected!(profile);
+                          Navigator.of(context).pop(profile);
+                          return;
+                        }
+                        ref
+                            .read(settingsProvider.notifier)
+                            .updateVoiceId(profile.id);
+                      },
                     ),
                   );
                 },

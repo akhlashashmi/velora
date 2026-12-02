@@ -9,6 +9,7 @@ import 'screens/api_key_screen.dart';
 import 'screens/voice_selection_screen.dart';
 import 'screens/theme_screen.dart';
 import 'screens/language_selection_screen.dart';
+import 'screens/model_selection_screen.dart';
 import 'screens/persona_selection_screen.dart';
 import 'screens/create_persona_screen.dart';
 import 'screens/logs_screen.dart';
@@ -122,6 +123,22 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => CustomTransitionPage(
               key: state.pageKey,
               child: const VoiceSelectionScreen(),
+              transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                return SlideTransition(
+                  position: animation.drive(Tween(
+                    begin: const Offset(1, 0),
+                    end: Offset.zero,
+                  ).chain(CurveTween(curve: Curves.ease))),
+                  child: child,
+                );
+              },
+            ),
+          ),
+          GoRoute(
+            path: 'model',
+            pageBuilder: (context, state) => CustomTransitionPage(
+              key: state.pageKey,
+              child: const ModelSelectionScreen(),
               transitionsBuilder: (context, animation, secondaryAnimation, child) {
                 return SlideTransition(
                   position: animation.drive(Tween(

@@ -19,6 +19,7 @@ class SettingsScreen extends ConsumerWidget {
     final apiKey = ref.watch(apiKeyProvider);
     final themeMode = ref.watch(themeModeProvider);
     final voice = ref.watch(selectedVoiceProvider);
+    final model = ref.watch(selectedModelProvider);
     final persona = ref.watch(selectedPersonaProvider);
     final language = ref.watch(languageProvider);
     final allowInterrupt = ref.watch(
@@ -58,6 +59,13 @@ class SettingsScreen extends ConsumerWidget {
                 title: 'Persona',
                 subtitle: persona.name,
                 onTap: () => context.push('/settings/personas'),
+              ),
+              SettingsTile(
+                grouped: true,
+                icon: Icons.auto_awesome_rounded,
+                title: 'Live model',
+                subtitle: model.name,
+                onTap: () => context.push('/settings/model'),
               ),
               SettingsTile(
                 grouped: true,

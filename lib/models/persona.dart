@@ -34,7 +34,7 @@ class Persona {
     required this.description,
     required this.systemPrompt,
     this.iconName = 'chat',
-    this.defaultVoiceId = 'puck',
+    this.defaultVoiceId = 'ursa',
     this.responseLength = ResponseLength.short,
   });
 
@@ -116,7 +116,7 @@ class Persona {
 - Ask one crisp clarifying question when a goal is ambiguous, then deliver structured, immediately useful guidance.
 - Match the user's pace: energetic when brainstorming, calm and focused when planning.''',
       iconName: 'work',
-      defaultVoiceId: 'puck',
+      defaultVoiceId: 'ursa',
     ),
     Persona(
       id: 'psychologist',

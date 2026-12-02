@@ -135,6 +135,7 @@ class _TestPreview extends VoicePreviewService {
     required VoiceProfile voice,
     required String apiKey,
     required String language,
+    String? modelId,
   }) async {
     _current = voice.id;
     notifyListeners();

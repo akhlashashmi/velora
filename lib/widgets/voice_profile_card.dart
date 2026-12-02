@@ -23,11 +23,19 @@ class VoiceProfileCard extends StatelessWidget {
   final bool isLoading;
 
   @override
-  Widget build(BuildContext context) => SettingsTile(
-    icon: Icons.graphic_eq_rounded,
-    title: profile.name,
-    subtitle: profile.personality,
-    selected: isSelected,
+  Widget build(BuildContext context) {
+    final genderLabel = profile.gender == VoiceGender.male ? 'Male' : 'Female';
+    final tags = <String>[
+      genderLabel,
+      profile.personality,
+      if (profile.requiresGemini4) 'Gemini 4',
+      if (profile.isPremium) 'Paid',
+    ];
+    return SettingsTile(
+      icon: Icons.graphic_eq_rounded,
+      title: profile.name,
+      subtitle: tags.join(' · '),
+      selected: isSelected,
     onTap: onTap,
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
@@ -63,4 +71,5 @@ class VoiceProfileCard extends StatelessWidget {
       ],
     ),
   );
+  }
 }

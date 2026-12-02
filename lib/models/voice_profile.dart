@@ -16,6 +16,8 @@ class VoiceProfile {
   /// Official perception descriptor from the Gemini speech docs.
   final String descriptor;
   final VoiceGender gender;
+  final bool requiresGemini4;
+  final bool isPremium;
 
   final Color avatarGradientStart;
   final Color avatarGradientEnd;
@@ -25,6 +27,8 @@ class VoiceProfile {
     required this.name,
     required this.descriptor,
     required this.gender,
+    this.requiresGemini4 = false,
+    this.isPremium = false,
     required this.avatarGradientStart,
     required this.avatarGradientEnd,
   });
@@ -169,6 +173,42 @@ class VoiceProfile {
       avatarGradientStart: Color(0xFF3F37C9),
       avatarGradientEnd: Color(0xFF4895EF),
     ),
+    VoiceProfile(
+      id: 'dipper',
+      name: 'Dipper',
+      descriptor: 'Engaged',
+      gender: VoiceGender.male,
+      requiresGemini4: true,
+      avatarGradientStart: Color(0xFF6C63FF),
+      avatarGradientEnd: Color(0xFF4895EF),
+    ),
+    VoiceProfile(
+      id: 'pegasus',
+      name: 'Pegasus',
+      descriptor: 'Deep',
+      gender: VoiceGender.male,
+      requiresGemini4: true,
+      avatarGradientStart: Color(0xFF3A0CA3),
+      avatarGradientEnd: Color(0xFF4361EE),
+    ),
+    VoiceProfile(
+      id: 'orbit',
+      name: 'Orbit',
+      descriptor: 'Energetic',
+      gender: VoiceGender.male,
+      requiresGemini4: true,
+      avatarGradientStart: Color(0xFF4CC9F0),
+      avatarGradientEnd: Color(0xFF560BAD),
+    ),
+    VoiceProfile(
+      id: 'orion',
+      name: 'Orion',
+      descriptor: 'Calm',
+      gender: VoiceGender.male,
+      requiresGemini4: true,
+      avatarGradientStart: Color(0xFF4361EE),
+      avatarGradientEnd: Color(0xFF3F37C9),
+    ),
   ];
 
   // Female voices (14 of the 30 official voices).
@@ -285,10 +325,78 @@ class VoiceProfile {
       avatarGradientStart: Color(0xFF7209B7),
       avatarGradientEnd: Color(0xFF3F37C9),
     ),
+    VoiceProfile(
+      id: 'ursa',
+      name: 'Ursa',
+      descriptor: 'Balanced',
+      gender: VoiceGender.female,
+      requiresGemini4: true,
+      avatarGradientStart: Color(0xFF9D4EDD),
+      avatarGradientEnd: Color(0xFF4361EE),
+    ),
+    VoiceProfile(
+      id: 'vega',
+      name: 'Vega',
+      descriptor: 'Bright',
+      gender: VoiceGender.female,
+      requiresGemini4: true,
+      avatarGradientStart: Color(0xFFF72585),
+      avatarGradientEnd: Color(0xFF7209B7),
+    ),
+    VoiceProfile(
+      id: 'capella',
+      name: 'Capella',
+      descriptor: 'Serene · British',
+      gender: VoiceGender.female,
+      requiresGemini4: true,
+      avatarGradientStart: Color(0xFF7B68EE),
+      avatarGradientEnd: Color(0xFFE040FB),
+    ),
+    VoiceProfile(
+      id: 'eclipse',
+      name: 'Eclipse',
+      descriptor: 'Lively',
+      gender: VoiceGender.female,
+      requiresGemini4: true,
+      avatarGradientStart: Color(0xFFB5179E),
+      avatarGradientEnd: Color(0xFF560BAD),
+    ),
+    VoiceProfile(
+      id: 'flare',
+      name: 'Flare',
+      descriptor: 'Warm',
+      gender: VoiceGender.female,
+      requiresGemini4: true,
+      isPremium: true,
+      avatarGradientStart: Color(0xFFF72585),
+      avatarGradientEnd: Color(0xFF4CC9F0),
+    ),
+    VoiceProfile(
+      id: 'glow',
+      name: 'Glow',
+      descriptor: 'Gentle',
+      gender: VoiceGender.female,
+      requiresGemini4: true,
+      isPremium: true,
+      avatarGradientStart: Color(0xFFE040FB),
+      avatarGradientEnd: Color(0xFF4895EF),
+    ),
   ];
 
   static List<VoiceProfile> getByGender(VoiceGender gender) {
     return gender == VoiceGender.male ? maleVoices : femaleVoices;
+  }
+
+  static List<VoiceProfile> availableForModel(
+    String modelId, {
+    bool includePremium = true,
+  }) {
+    final isGemini4 = modelId == 'gemini-4-live' || modelId == 'models/gemini-4-live';
+    return all.where((v) {
+      if (!isGemini4 && v.requiresGemini4) return false;
+      if (!includePremium && v.isPremium) return false;
+      return true;
+    }).toList();
   }
 
   static VoiceProfile getById(String id) {

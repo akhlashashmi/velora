@@ -11,7 +11,7 @@ void main() {
       expect(Persona.presets.length, 4);
 
       final assistant = Persona.getById('assistant');
-      expect(assistant.defaultVoiceId, 'puck');
+      expect(assistant.defaultVoiceId, 'ursa');
 
       final psychologist = Persona.getById('psychologist');
       expect(psychologist.defaultVoiceId, 'charon');
