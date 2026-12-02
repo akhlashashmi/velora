@@ -143,9 +143,7 @@ class HomeScreen extends ConsumerWidget {
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: isDark
-          ? const Color(0xFF0D101D)
-          : const Color(0xFFFFFFFF),
+      backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -294,20 +292,20 @@ class _TextInputSheetState extends ConsumerState<_TextInputSheet> {
                           ),
                           decoration: BoxDecoration(
                             color: isDark
-                                ? const Color(0xFF161A29)
-                                : const Color(0xFFF1F5F9),
+                                ? AppColors.darkCard
+                                : AppColors.lightCard,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: isDark
-                                  ? const Color(0xFF2B334E)
-                                  : const Color(0xFFE2E8F0),
+                                  ? AppColors.darkCardBorder
+                                  : AppColors.lightCardBorder,
                             ),
                           ),
                           child: Text(
                             suggestion,
                             style: GoogleFonts.inter(
                               color: isDark
-                                  ? const Color(0xFFE2E8F0)
+                                  ? AppColors.darkTextPrimary
                                   : AppColors.lightTextPrimary,
                               fontSize: 12.5,
                               fontWeight: FontWeight.w500,
@@ -328,22 +326,23 @@ class _TextInputSheetState extends ConsumerState<_TextInputSheet> {
               Expanded(
                 child: Container(
                   decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF161A29)
-                        : const Color(0xFFF8FAFC),
+                    color: isDark ? AppColors.darkCard : AppColors.lightCard,
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
                       color: isDark
-                          ? const Color(0xFF283049)
-                          : const Color(0xFFCBD5E1),
+                          ? AppColors.darkCardBorder
+                          : AppColors.lightCardBorder,
                       width: 1.0,
                     ),
                   ),
                   child: TextField(
                     controller: _textController,
                     autofocus: true,
+                    cursorColor: AppColors.primary,
                     style: GoogleFonts.inter(
-                      color: isDark ? Colors.white : AppColors.lightTextPrimary,
+                      color: isDark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.lightTextPrimary,
                       fontSize: 15,
                     ),
                     textInputAction: TextInputAction.send,
@@ -352,11 +351,14 @@ class _TextInputSheetState extends ConsumerState<_TextInputSheet> {
                       hintText: 'Type your message or question...',
                       hintStyle: GoogleFonts.inter(
                         color: isDark
-                            ? const Color(0xFF64748B)
+                            ? AppColors.darkTextTertiary
                             : AppColors.lightTextSecondary,
                         fontSize: 14,
                       ),
+                      filled: false,
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 18,
                         vertical: 12,
@@ -371,9 +373,7 @@ class _TextInputSheetState extends ConsumerState<_TextInputSheet> {
                 height: 46,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
-                  ),
+                  gradient: AppColors.primaryGradient,
                 ),
                 child: IconButton(
                   icon: const Icon(
@@ -407,19 +407,19 @@ class _SuggestionPlaceholderTile extends StatelessWidget {
           height: 32,
           margin: const EdgeInsets.only(right: 8),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF161A29) : const Color(0xFFF1F5F9),
+            color: isDark ? AppColors.darkCard : AppColors.lightCard,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isDark ? const Color(0xFF262E47) : const Color(0xFFE2E8F0),
+              color: isDark
+                  ? AppColors.darkCardBorder
+                  : AppColors.lightCardBorder,
             ),
           ),
         )
         .animate(onPlay: (controller) => controller.repeat(reverse: true))
         .shimmer(
           duration: 1200.ms,
-          color: const Color(
-            0xFF38BDF8,
-          ).withValues(alpha: isDark ? 0.20 : 0.40),
+          color: AppColors.primary.withValues(alpha: isDark ? 0.25 : 0.35),
         )
         .fade(begin: 0.4, end: 0.85, duration: 900.ms);
   }

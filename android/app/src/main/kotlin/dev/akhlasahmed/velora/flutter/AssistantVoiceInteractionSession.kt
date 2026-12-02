@@ -13,6 +13,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.os.Bundle
 import android.provider.Settings
 import android.service.voice.VoiceInteractionSession
@@ -154,6 +155,7 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
 
     override fun onCreateContentView(): View {
         configureFloatingWindow()
+        window?.volumeControlStream = AudioManager.STREAM_MUSIC
         val p = palette()
 
         val root = FrameLayout(ctx).apply {
