@@ -86,7 +86,7 @@ void main() {
       expect(state.callState, LiveCallState.disconnected);
       expect(state.notice, contains('saved version'));
       final preferences = await SharedPreferences.getInstance();
-      expect(preferences.getString('selected_persona_id'), 'companion');
+      expect(preferences.getString('selected_persona_id'), 'assistant');
     },
   );
 
@@ -104,8 +104,8 @@ void main() {
         original.systemPrompt,
       );
       // Explicitly selecting a persona leaves the saved version.
-      await settings.updateSelectedPersonaId('companion');
-      expect(container.read(selectedPersonaProvider).id, 'companion');
+      await settings.updateSelectedPersonaId('assistant');
+      expect(container.read(selectedPersonaProvider).id, 'assistant');
     },
   );
 
@@ -126,11 +126,11 @@ void main() {
         isNull,
       );
 
-      await session.openConversation(legacy, replacementPersonaId: 'companion');
-      expect(container.read(selectedPersonaProvider).id, 'companion');
+      await session.openConversation(legacy, replacementPersonaId: 'assistant');
+      expect(container.read(selectedPersonaProvider).id, 'assistant');
       final stored = (await repository.conversationById(legacy))!;
-      expect(stored.personaId, 'companion');
-      expect(ConversationRepository.savedPersona(stored)!.id, 'companion');
+      expect(stored.personaId, 'assistant');
+      expect(ConversationRepository.savedPersona(stored)!.id, 'assistant');
       expect(await repository.countMessages(legacy), 1);
     },
   );
@@ -214,7 +214,7 @@ void main() {
       await session.clearChat();
       expect(container.read(sessionProvider).conversationId, isNull);
       expect(container.read(settingsProvider).conversationPersona, isNull);
-      expect(container.read(selectedPersonaProvider).id, 'companion');
+      expect(container.read(selectedPersonaProvider).id, 'assistant');
       expect(await repository.countMessages(id), 1);
     },
   );

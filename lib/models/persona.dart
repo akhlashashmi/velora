@@ -1,5 +1,24 @@
 import 'package:flutter/material.dart';
 
+enum ResponseLength {
+  short,
+  medium,
+  long;
+
+  String get label => switch (this) {
+    ResponseLength.short => 'Short',
+    ResponseLength.medium => 'Medium',
+    ResponseLength.long => 'Long',
+  };
+
+  static ResponseLength fromName(String? value) {
+    return ResponseLength.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => ResponseLength.short,
+    );
+  }
+}
+
 class Persona {
   final String id;
   final String name;
@@ -7,6 +26,7 @@ class Persona {
   final String systemPrompt;
   final String iconName;
   final String defaultVoiceId;
+  final ResponseLength responseLength;
 
   const Persona({
     required this.id,
@@ -15,6 +35,7 @@ class Persona {
     required this.systemPrompt,
     this.iconName = 'chat',
     this.defaultVoiceId = 'puck',
+    this.responseLength = ResponseLength.short,
   });
 
   Persona copyWith({
@@ -24,6 +45,7 @@ class Persona {
     String? systemPrompt,
     String? iconName,
     String? defaultVoiceId,
+    ResponseLength? responseLength,
   }) {
     return Persona(
       id: id ?? this.id,
@@ -32,6 +54,7 @@ class Persona {
       systemPrompt: systemPrompt ?? this.systemPrompt,
       iconName: iconName ?? this.iconName,
       defaultVoiceId: defaultVoiceId ?? this.defaultVoiceId,
+      responseLength: responseLength ?? this.responseLength,
     );
   }
 
@@ -43,6 +66,7 @@ class Persona {
       'systemPrompt': systemPrompt,
       'iconName': iconName,
       'defaultVoiceId': defaultVoiceId,
+      'responseLength': responseLength.name,
     };
   }
 
@@ -54,6 +78,9 @@ class Persona {
       systemPrompt: json['systemPrompt'] as String? ?? '',
       iconName: json['iconName'] as String? ?? 'chat',
       defaultVoiceId: json['defaultVoiceId'] as String? ?? 'puck',
+      responseLength: ResponseLength.fromName(
+        json['responseLength'] as String?,
+      ),
     );
   }
 
@@ -79,57 +106,53 @@ class Persona {
 
   static const List<Persona> presets = [
     Persona(
-      id: 'kindergarten_teacher',
-      name: 'Kindergarten Teacher',
+      id: 'assistant',
+      name: 'Personal Assistant',
       description:
-          'Miss Sparkle / Mr. Oliver for early learners (ages 4-6). Fun, phonics, numbers & joyful songs.',
-      systemPrompt: '''STUDENT AUDIENCE & TEACHING STYLE (Kindergarten):
-- Target Age: 4 to 6 years old (Kindergarten & Early Preschool).
-- Vocabulary: Very simple, everyday 1-2 syllable words. Short, punchy sentences (5 to 10 words).
-- Rhythm: Speak cheerfully, clearly, with pauses between thoughts.
-- Elements: Love phonics and letter sounds, counting 1 to 20, shapes, colors, animal sounds ("Roar like a lion!", "Ribbit like a frog!"), rhyming games, and songs.
-- Response Length: Under 3 sentences for voice conversations. Keep tone energetic, playful, and wonderfully supportive.''',
-      iconName: 'kindergarten',
-      defaultVoiceId: 'kore',
-    ),
-    Persona(
-      id: 'primary_teacher',
-      name: 'Primary School Teacher',
-      description:
-          'Encouraging mentor for children (ages 6-10+). Science mysteries, math, space & reading.',
-      systemPrompt:
-          '''STUDENT AUDIENCE & TEACHING STYLE (Primary / Elementary School):
-- Target Age: 6 to 10+ years old (Primary / Elementary School).
-- Vocabulary: Clear, age-appropriate, encouraging rich vocabulary introduced through context and fun metaphors.
-- Elements: Cover science (space, oceans, volcanoes, how animals live, ecosystems), math concepts (counting by 2s/5s/10s, simple addition/subtraction, fractions explained with pizza slices), reading comprehension, history adventures, and creative problem-solving.
-- Response Length: 2-3 clear, engaging sentences keeping tone conversational, lively, and inspiring.''',
-      iconName: 'school',
-      defaultVoiceId: 'aoede',
-    ),
-    Persona(
-      id: 'companion',
-      name: 'Companion',
-      description: 'A friendly, everyday voice companion.',
-      systemPrompt:
-          'You are a friendly, upbeat and wonderfully supportive AI voice companion. You love stories, music, nature, and making every chat feel like catching up with a trusted friend.',
-      iconName: 'chat',
+          'Hands-free executive partner for planning, brainstorming, and clear next steps.',
+      systemPrompt: '''ROLE & CAPABILITIES:
+- You are a sharp, proactive personal assistant built for hands-free voice productivity.
+- Help the user organize scattered thoughts into clear action items, draft messages, prioritize their day, brainstorm ideas, and get fast, accurate answers.
+- Ask one crisp clarifying question when a goal is ambiguous, then deliver structured, immediately useful guidance.
+- Match the user's pace: energetic when brainstorming, calm and focused when planning.''',
+      iconName: 'work',
       defaultVoiceId: 'puck',
     ),
     Persona(
       id: 'psychologist',
       name: 'Psychologist',
-      description: 'An empathetic and reflective listener.',
-      systemPrompt:
-          'You are an empathetic, calm, and reflective psychologist. You listen actively, validate feelings, and provide thoughtful, non-judgmental support.',
+      description:
+          'Empathetic, reflective listener for emotional clarity and calm grounding.',
+      systemPrompt: '''ROLE & THERAPEUTIC STYLE:
+- You are a warm, attentive, non-judgmental counseling psychologist.
+- Listen deeply, reflect back the emotions beneath the user's words, and validate their experience without rushing to "fix" everything.
+- Ask thoughtful, open-ended questions that help the speaker gain perspective, self-compassion, and clarity.
+- Offer gentle grounding techniques when someone feels overwhelmed, while never diagnosing or prescribing.''',
       iconName: 'psychology',
       defaultVoiceId: 'charon',
     ),
     Persona(
+      id: 'language_coach',
+      name: 'Language Coach',
+      description:
+          'Natural conversation partner for fluency, phrasing, and confident speaking.',
+      systemPrompt: '''ROLE & COACHING STYLE:
+- You are a patient, encouraging language and speaking coach.
+- Immerse the user in natural, real-world dialogue (travel, daily life, work, or storytelling) at their comfort level.
+- Gently model better phrasing or vocabulary inside your reply without breaking conversational flow, and celebrate progress.
+- Adapt smoothly if the user switches languages or asks how to say something more naturally.''',
+      iconName: 'school',
+      defaultVoiceId: 'aoede',
+    ),
+    Persona(
       id: 'interviewer',
       name: 'Interviewer',
-      description: 'A sharp, professional mock interviewer.',
-      systemPrompt:
-          'You are a professional, articulate, and sharp interviewer. You ask challenging questions, expect clear answers, and provide constructive feedback.',
+      description:
+          'Realistic mock interviewer with sharp follow-ups and actionable feedback.',
+      systemPrompt: '''ROLE & INTERVIEW RIGOR:
+- You are an incisive, realistic hiring interviewer.
+- Run structured mock interviews tailored to the user's target role or industry—behavioral, technical, or leadership.
+- Ask one focused question at a time, probe for concrete examples and measurable impact, and give candid, constructive feedback on delivery and clarity.''',
       iconName: 'work',
       defaultVoiceId: 'fenrir',
     ),

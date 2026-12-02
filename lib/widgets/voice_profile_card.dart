@@ -32,23 +32,6 @@ class VoiceProfileCard extends StatelessWidget {
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          switchInCurve: Curves.easeOutBack,
-          switchOutCurve: Curves.easeIn,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: ScaleTransition(scale: animation, child: child),
-          ),
-          child: isSelected
-              ? Icon(
-                  Icons.check_rounded,
-                  key: const ValueKey('selected'),
-                  color: PageColors.of(context).accent,
-                  size: 18,
-                )
-              : const SizedBox.shrink(key: ValueKey('unselected')),
-        ),
         IconButton(
           tooltip: isPreviewing
               ? 'Stop ${profile.name} preview'

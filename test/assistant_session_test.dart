@@ -241,8 +241,8 @@ void main() {
     await peer.acceptSetup();
     await startFuture;
 
-    expect(startedPersonaName, 'Companion');
-    expect(container.read(settingsProvider).selectedPersonaId, 'companion');
+    expect(startedPersonaName, 'Personal Assistant');
+    expect(container.read(settingsProvider).selectedPersonaId, 'assistant');
     await notifier.endAssistantSession('inv-fallback');
   });
 }

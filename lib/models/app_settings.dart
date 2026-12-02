@@ -13,14 +13,19 @@ class AppSettings {
   /// or persisted as a custom persona when its original has been deleted.
   final Persona? conversationPersona;
 
+  /// Defaults to `true` before async settings finish loading so returning users
+  /// never see an onboarding flash on startup.
+  final bool hasSeenOnboarding;
+
   const AppSettings({
     this.apiKey,
     this.selectedVoiceId = 'puck',
     this.themeMode = ThemeMode.dark,
     this.language = 'English (US)',
-    this.selectedPersonaId = 'kindergarten_teacher',
+    this.selectedPersonaId = 'assistant',
     this.customPersonas = const [],
     this.conversationPersona,
+    this.hasSeenOnboarding = true,
   });
 
   AppSettings copyWith({
@@ -32,6 +37,7 @@ class AppSettings {
     List<Persona>? customPersonas,
     Persona? conversationPersona,
     bool clearConversationPersona = false,
+    bool? hasSeenOnboarding,
   }) {
     return AppSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -43,6 +49,7 @@ class AppSettings {
       conversationPersona: clearConversationPersona
           ? null
           : conversationPersona ?? this.conversationPersona,
+      hasSeenOnboarding: hasSeenOnboarding ?? this.hasSeenOnboarding,
     );
   }
 

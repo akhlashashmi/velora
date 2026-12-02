@@ -29,7 +29,7 @@ class GeminiLiveService {
       'wss://generativelanguage.googleapis.com/ws/'
       'google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
-  static const int _maxReconnects = 5;
+  static const int _maxReconnects = 20;
 
   static const String defaultSystemPrompt =
       'You are a friendly voice assistant on a live phone call. '
@@ -285,7 +285,10 @@ class GeminiLiveService {
       return;
     }
     _reconnectAttempts++;
-    final int delayMs = math.min(8000, 500 * (1 << _reconnectAttempts));
+    final int delayMs = math.min(
+      5000,
+      500 * (1 << math.min(_reconnectAttempts, 4)),
+    );
     AppLogger.log(
       'GeminiLive',
       'Reconnecting in ${delayMs}ms (attempt $_reconnectAttempts/$_maxReconnects)...',
@@ -300,19 +303,33 @@ class GeminiLiveService {
   bool _isRetriable(Object error) {
     if (error is TimeoutException) return true;
     final s = error.toString().toLowerCase();
+    if (s.contains('not upgraded to websocket') ||
+        s.contains('401') ||
+        s.contains('403')) {
+      return false;
+    }
     const hints = <String>[
       'failed host lookup',
+      'host lookup',
       'socketexception',
+      'websocketchannelexception',
+      'handshake',
+      'tlsexception',
+      'httpexception',
       'connection reset',
+      'reset by peer',
       'connection closed',
       'connection refused',
       'connection timed out',
+      'connection abort',
       'timed out',
       'timeout',
-      'network is unreachable',
+      'network',
+      'unreachable',
       'no route to host',
       'broken pipe',
-      'software caused connection abort',
+      'software caused',
+      'os error',
     ];
     return hints.any((h) => s.contains(h));
   }

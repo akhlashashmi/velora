@@ -9,36 +9,46 @@ import '../widgets/settings_tile.dart';
 class LanguageSelectionScreen extends ConsumerWidget {
   const LanguageSelectionScreen({super.key});
 
+  static const List<String> _popularLanguages = [
+    'English (US)',
+    'Urdu',
+    'Spanish',
+    'French',
+    'Arabic',
+    'Hindi',
+    'Mandarin Chinese',
+    'German',
+    'Portuguese',
+    'Japanese',
+    'Korean',
+    'Turkish',
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final language = ref.watch(languageProvider);
+    final currentLanguage = ref.watch(languageProvider);
     final settings = ref.read(settingsProvider.notifier);
 
     return AppPage(
       title: 'Language',
-      body: ListView(
+      body: ListView.separated(
         padding: AppPage.contentPadding,
-        children: [
-          SettingsTile(
-            icon: Icons.language_rounded,
-            title: 'English (US)',
-            selected: language == 'English (US)',
+        itemCount: _popularLanguages.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          final lang = _popularLanguages[index];
+          return SettingsTile(
+            icon: index == 0
+                ? Icons.language_rounded
+                : Icons.translate_rounded,
+            title: lang,
+            selected: currentLanguage == lang,
             onTap: () {
-              settings.updateLanguage('English (US)');
+              settings.updateLanguage(lang);
               context.pop();
             },
-          ),
-          const SizedBox(height: 8),
-          SettingsTile(
-            icon: Icons.translate_rounded,
-            title: 'Urdu',
-            selected: language == 'Urdu',
-            onTap: () {
-              settings.updateLanguage('Urdu');
-              context.pop();
-            },
-          ),
-        ],
+          );
+        },
       ),
     );
   }

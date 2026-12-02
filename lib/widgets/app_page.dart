@@ -77,7 +77,7 @@ class AppPage extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
     );
     final outline = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(color: colors.border),
     );
     final actionText = GoogleFonts.inter(
@@ -102,10 +102,11 @@ class AppPage extends StatelessWidget {
           suffixIconColor: colors.muted,
           border: outline,
           enabledBorder: outline,
-          focusedBorder: outline.copyWith(
-            borderSide: BorderSide(color: colors.accent, width: 1.5),
-          ),
+          focusedBorder: outline,
           errorBorder: outline.copyWith(
+            borderSide: BorderSide(color: colors.danger),
+          ),
+          focusedErrorBorder: outline.copyWith(
             borderSide: BorderSide(color: colors.danger),
           ),
         ),

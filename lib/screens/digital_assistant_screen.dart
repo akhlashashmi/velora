@@ -54,6 +54,11 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
     });
   }
 
+  Future<void> _openAssistantSettings() async {
+    await AssistantService.openAssistantSettings();
+    await _refresh();
+  }
+
   Future<void> _requestDefault() async {
     await AssistantService.requestDefaultAssistant();
     await _refresh();
@@ -149,7 +154,7 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
                     okLabel: 'Default',
                     pendingLabel: 'Not set',
                   ),
-                  onTap: _requestDefault,
+                  onTap: _openAssistantSettings,
                 ),
                 Divider(
                   height: 1,
@@ -216,12 +221,6 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: AssistantService.openAssistantSettings,
-            icon: const Icon(Icons.tune_rounded, size: 18),
-            label: const Text('Open Android assistant settings'),
           ),
         ],
       );

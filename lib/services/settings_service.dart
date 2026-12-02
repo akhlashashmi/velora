@@ -14,6 +14,7 @@ class SettingsService {
   static const _languageKey = 'language';
   static const _selectedPersonaKey = 'selected_persona_id';
   static const _customPersonasKey = 'custom_personas';
+  static const _onboardingSeenKey = 'onboarding_seen';
 
   final FlutterSecureStorage _secureStorage;
 
@@ -31,7 +32,7 @@ class SettingsService {
     final themeStr = prefs.getString(_themeModeKey);
     final lang = prefs.getString(_languageKey) ?? 'English (US)';
     final selectedPersonaId =
-        prefs.getString(_selectedPersonaKey) ?? 'companion';
+        prefs.getString(_selectedPersonaKey) ?? 'assistant';
 
     final customPersonasJsonStr = prefs.getString(_customPersonasKey);
     List<Persona> customPersonas = [];
@@ -48,9 +49,11 @@ class SettingsService {
       }
     }
 
+    final hasSeenOnboarding = prefs.getBool(_onboardingSeenKey) ?? false;
+
     final hasKey = apiKey != null && apiKey.trim().isNotEmpty;
     developer.log(
-      'Settings loaded (hasApiKey: $hasKey, voiceId: $voiceId, theme: ${themeStr ?? "dark"}, language: $lang, persona: $selectedPersonaId)',
+      'Settings loaded (hasApiKey: $hasKey, voiceId: $voiceId, theme: ${themeStr ?? "dark"}, language: $lang, persona: $selectedPersonaId, onboardingSeen: $hasSeenOnboarding)',
       name: _logName,
     );
 
@@ -61,6 +64,7 @@ class SettingsService {
       language: lang,
       selectedPersonaId: selectedPersonaId,
       customPersonas: customPersonas,
+      hasSeenOnboarding: hasSeenOnboarding,
     );
   }
 
@@ -184,10 +188,21 @@ class SettingsService {
     await prefs.setString(_customPersonasKey, jsonEncode(jsonList));
   }
 
+  Future<void> saveOnboardingSeen(bool seen) async {
+    developer.log(
+      'Saving onboarding_seen=$seen to SharedPreferences',
+      name: _logName,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_onboardingSeenKey, seen);
+  }
+
   ThemeMode _parseThemeMode(String? value) {
     switch (value) {
       case 'light':
         return ThemeMode.light;
+      case 'system':
+        return ThemeMode.system;
       case 'dark':
       default:
         return ThemeMode.dark;

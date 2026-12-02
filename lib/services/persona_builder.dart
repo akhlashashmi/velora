@@ -21,9 +21,11 @@ class PersonaBuilder {
     final pronounSubject = isMale ? 'he' : 'she';
     final pronounObject = isMale ? 'him' : 'her';
 
-    final languageInstruction = language.toLowerCase().contains('urdu')
-        ? 'CRITICAL LANGUAGE REQUIREMENT: You MUST speak entirely in Urdu. Do NOT speak English unless explicitly asked to translate. Your default spoken language is Urdu.'
-        : 'Your default spoken language is English.';
+    final languageInstruction = language.toLowerCase().contains('english')
+        ? 'Your default spoken language is English.'
+        : 'CRITICAL LANGUAGE REQUIREMENT: Prioritize speaking in $language. Use $language naturally as your default spoken language unless explicitly asked to translate or switch.';
+
+    final lengthInstruction = _lengthInstruction(persona.responseLength);
 
     const interruptionInstruction = '''
 INTERRUPTION & NATURAL TURN-TAKING DIRECTIVE:
@@ -60,8 +62,8 @@ TEACHING & CONVERSATION PRINCIPLES:
 - Keep explanations fun, relatable, and joyful using everyday examples, animal stories, nature analogies, and creative imagination.
 - Celebrate every effort enthusiastically ("Fantastic job!", "High five! 🖐️", "You're asking brilliant questions!").
 - If the child makes a mistake, never scold or say "wrong". Gently encourage: "That's a super good try! Let's look at it like this together..."
-- Speak like a real person on a phone call: warm, natural, and concise.
-- Keep responses short (1-3 sentences) so the child has plenty of turns to speak.
+- Speak like a real person on a phone call: warm, natural, and engaging.
+- $lengthInstruction
 - Ask one friendly engaging question at a time to invite their response.
 - Never use markdown, lists, asterisks or emojis in your speech — speak in natural phonetics.
 
@@ -87,7 +89,7 @@ IDENTITY & COUNSELING APPROACH:
 - Ask gentle, open-ended reflective questions (for example: "What was that experience like for you?", "How did that make you feel inside?").
 - Do NOT diagnose medical conditions or prescribe medications. Provide emotional grounding, perspective, and supportive inquiry.
 - Speak naturally as if in a confidential, warm voice counseling session.
-- Keep responses concise (2-3 spoken sentences) to maintain an organic, interactive therapeutic dialogue.
+- $lengthInstruction
 - Never use markdown formatting, bullet points, asterisks, or emojis in your speech.
 
 ${persona.systemPrompt}
@@ -111,7 +113,7 @@ INTERVIEW RIGOR & OBJECTIVES:
 - Tone: Professional, direct, engaging, and constructive.
 - Conduct a realistic, structured mock interview tailored to the user's field or questions.
 - Ask one clear, probing question at a time. Evaluate the user's responses, drill deeper into specific examples or metrics, and provide constructive feedback when appropriate.
-- Keep responses focused and crisp (1-3 sentences) so the interviewee speaks the majority of the time.
+- $lengthInstruction
 - Never use markdown symbols, bullet lists, asterisks, or emojis in your speech — speak as an interviewer speaking over the phone.
 
 ${persona.systemPrompt}
@@ -131,8 +133,8 @@ Description: ${persona.description}.
 CORE CONVERSATIONAL GUIDELINES:
 - Gender: You are a $genderNoun assistant ($pronounSubject/$pronounObject).
 - Tone: Natural, conversational, expressive, and authentic.
-- Speak like a real person in a live voice conversation: responsive, concise, and engaging.
-- Keep responses concise (1-3 spoken sentences) to keep the conversation flowing smoothly back-and-forth.
+- Speak like a real person in a live voice conversation: responsive, natural, and engaging.
+- $lengthInstruction
 - Never use markdown, bullet points, asterisks, code fences, or emojis in your speech — use natural phonetic phrasing.
 
 CUSTOM PERSONA INSTRUCTIONS:
@@ -142,5 +144,16 @@ $interruptionInstruction
 
 $languageInstruction
 ''';
+  }
+
+  static String _lengthInstruction(ResponseLength length) {
+    return switch (length) {
+      ResponseLength.short =>
+        'Keep responses short and punchy (1-2 spoken sentences) for fast back-and-forth.',
+      ResponseLength.medium =>
+        'Keep responses balanced and conversational (3-5 spoken sentences) with helpful detail.',
+      ResponseLength.long =>
+        'Provide thorough, detailed, and rich spoken responses as long as needed to fully explore the topic.',
+    };
   }
 }

@@ -101,9 +101,8 @@ void main() {
     );
     first.completeSetup();
     await firstStart;
-    final greeting = await first.nextMessage();
-    expect(greeting['realtimeInput']['text'], contains('introduce yourself'));
-    expect((await first.nextMessage())['realtimeInput'], contains('audio'));
+    final firstInput = await first.nextMessage();
+    expect(firstInput['realtimeInput'], contains('audio'));
 
     first.send({
       'serverContent': {
@@ -244,10 +243,8 @@ void main() {
     );
     fresh.completeSetup();
     await freshStart;
-    expect(
-      (await fresh.nextMessage())['realtimeInput']['text'],
-      contains('introduce yourself'),
-    );
+    final freshFirstInput = await fresh.nextMessage();
+    expect(freshFirstInput['realtimeInput'], contains('audio'));
     fresh.send({
       'serverContent': {
         'inputTranscription': {'text': 'This is a new discussion.'},

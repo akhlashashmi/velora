@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,7 +10,9 @@ import 'package:velora/data/database.dart';
 import 'package:velora/models/session_state.dart';
 import 'package:velora/providers/history_provider.dart';
 import 'package:velora/providers/session_provider.dart';
+import 'package:velora/providers/settings_provider.dart';
 import 'package:velora/screens/home_screen.dart';
+import 'package:velora/services/settings_service.dart';
 
 void main() {
   testWidgets(
@@ -50,7 +53,7 @@ void main() {
       final first = find.byKey(const ValueKey('drawer-conversation-1'));
       final second = find.byKey(const ValueKey('drawer-conversation-2'));
       expect(tester.getSize(first).height, lessThanOrEqualTo(60));
-      expect(tester.getTopLeft(second).dy - tester.getBottomLeft(first).dy, 3.0);
+      expect(tester.getTopLeft(second).dy - tester.getBottomLeft(first).dy, 0.0);
 
       final selected = tester.widget<Semantics>(
         find.ancestor(of: second, matching: find.byType(Semantics)).first,
@@ -71,7 +74,7 @@ void main() {
         ),
       );
       expect(find.text('Conversation preview 25'), findsOneWidget);
-      expect(find.text('New conversation'), findsOneWidget);
+      expect(find.text('New'), findsOneWidget);
       expect(find.text('New chat'), findsNothing);
       expect(find.text('Settings'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -82,7 +85,7 @@ void main() {
   testWidgets('Velora uses its name on launch and as the home drawer button', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'onboarding_seen': true});
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.resetPhysicalSize);
@@ -91,6 +94,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          settingsServiceProvider.overrideWithValue(
+            SettingsService(secureStorage: _FakeSecureStorage()),
+          ),
           paginatedDrawerConversationsProvider.overrideWith(
             (ref, limit) => Stream.value([]),
           ),
@@ -106,7 +112,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 500));
 
-    final title = find.widgetWithText(TextButton, 'Velora');
+    final title = find.widgetWithText(TextButton, 'Velora AI');
     expect(title, findsOneWidget);
     expect(
       find.descendant(of: title, matching: find.byType(Icon)),
@@ -119,16 +125,58 @@ void main() {
       tester.state<ScaffoldState>(find.byType(Scaffold)).isDrawerOpen,
       isTrue,
     );
-    expect(find.text('New conversation'), findsOneWidget);
+    expect(find.text('New'), findsOneWidget);
     expect(find.text('New chat'), findsNothing);
-    expect(find.text('Recent conversations'), findsOneWidget);
+    expect(find.text('History'), findsOneWidget);
     expect(find.text('Your conversations will appear here.'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('drawer-persona-picker')));
-    await tester.pump();
   });
 }
 
 class _DrawerTestSession extends SessionNotifier {
   @override
   SessionState build() => const SessionState(conversationId: 2);
+}
+
+class _FakeSecureStorage extends FlutterSecureStorage {
+  final Map<String, String> store = {};
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => store[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (value == null) {
+      store.remove(key);
+    } else {
+      store[key] = value;
+    }
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => store.remove(key);
 }

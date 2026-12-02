@@ -83,7 +83,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       persona.id,
       custom: state.customPersonas,
     );
-    await service.saveSelectedPersonaId(libraryPersona?.id ?? 'companion');
+    await service.saveSelectedPersonaId(libraryPersona?.id ?? 'assistant');
     await service.saveVoiceId(voiceId);
     await service.saveLanguage(language);
     if (!ref.mounted) return;
@@ -101,7 +101,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       custom: state.customPersonas,
     );
     state = state.copyWith(
-      selectedPersonaId: selected?.id ?? 'companion',
+      selectedPersonaId: selected?.id ?? 'assistant',
       clearConversationPersona: true,
     );
   }
@@ -176,7 +176,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
     // If we deleted the currently selected one, fallback to default 'companion'
     String newSelectedId = state.selectedPersonaId;
     if (newSelectedId == personaId) {
-      newSelectedId = 'companion';
+      newSelectedId = 'assistant';
       await ref
           .read(settingsServiceProvider)
           .saveSelectedPersonaId(newSelectedId);
@@ -187,6 +187,18 @@ class SettingsNotifier extends Notifier<AppSettings> {
       customPersonas: updatedList,
       selectedPersonaId: newSelectedId,
     );
+  }
+
+  Future<void> markOnboardingSeen() async {
+    await ref.read(settingsServiceProvider).saveOnboardingSeen(true);
+    if (!ref.mounted) return;
+    state = state.copyWith(hasSeenOnboarding: true);
+  }
+
+  Future<void> resetOnboarding() async {
+    await ref.read(settingsServiceProvider).saveOnboardingSeen(false);
+    if (!ref.mounted) return;
+    state = state.copyWith(hasSeenOnboarding: false);
   }
 }
 
@@ -205,6 +217,10 @@ final selectedVoiceIdProvider = Provider<String>((ref) {
 
 final languageProvider = Provider<String>((ref) {
   return ref.watch(settingsProvider).language;
+});
+
+final hasSeenOnboardingProvider = Provider<bool>((ref) {
+  return ref.watch(settingsProvider).hasSeenOnboarding;
 });
 
 final selectedPersonaProvider = Provider<Persona>((ref) {

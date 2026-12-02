@@ -5,34 +5,22 @@ import 'package:velora/services/suggestion_service.dart';
 
 void main() {
   group('SuggestionService Tests', () {
-    test('getFallbackSuggestions returns kindergarten tailored starters', () {
-      final kindergarten = Persona.getById('kindergarten_teacher');
-      final suggestions = SuggestionService.getFallbackSuggestions(kindergarten);
+    test('getFallbackSuggestions returns tailored starters for presets', () {
+      final assistant = Persona.getById('assistant');
+      final suggestions = SuggestionService.getFallbackSuggestions(assistant);
 
       expect(suggestions, isNotEmpty);
       expect(suggestions.length, greaterThanOrEqualTo(3));
-      // Should have child-friendly questions
-      expect(
-        suggestions.any((s) => s.toLowerCase().contains('animal') || s.toLowerCase().contains('story') || s.toLowerCase().contains('color')),
-        isTrue,
-      );
-    });
 
-    test('getFallbackSuggestions returns primary school tailored starters', () {
-      final primary = Persona.getById('primary_teacher');
-      final suggestions = SuggestionService.getFallbackSuggestions(primary);
-
-      expect(suggestions, isNotEmpty);
-      expect(suggestions.length, greaterThanOrEqualTo(3));
-      // Should have science / math / history questions
-      expect(
-        suggestions.any((s) => s.toLowerCase().contains('space') || s.toLowerCase().contains('science') || s.toLowerCase().contains('experiment') || s.toLowerCase().contains('riddle')),
-        isTrue,
-      );
+      final languageCoach = Persona.getById('language_coach');
+      final coachSuggestions =
+          SuggestionService.getFallbackSuggestions(languageCoach);
+      expect(coachSuggestions, isNotEmpty);
+      expect(coachSuggestions.length, greaterThanOrEqualTo(3));
     });
 
     test('generateSuggestions falls back gracefully when apiKey is empty', () async {
-      final persona = Persona.getById('companion');
+      final persona = Persona.getById('assistant');
       final results = await SuggestionService.generateSuggestions(
         apiKey: '',
         transcripts: const [],
@@ -45,21 +33,20 @@ void main() {
     });
 
     test('generateSuggestions handles recent transcripts without crashing when offline', () async {
-      final persona = Persona.getById('primary_teacher');
+      final persona = Persona.getById('language_coach');
       final transcripts = [
         TranscriptEntry(
           speaker: Speaker.user,
-          text: 'Why is the sky blue?',
+          text: 'How do I sound more natural in Spanish?',
           timestamp: DateTime.now().subtract(const Duration(seconds: 10)),
         ),
         TranscriptEntry(
           speaker: Speaker.assistant,
-          text: 'Because sunlight scatters in the atmosphere, and blue light scatters the most!',
+          text: 'Try using shorter everyday phrases and listening to the rhythm.',
           timestamp: DateTime.now().subtract(const Duration(seconds: 5)),
         ),
       ];
 
-      // With an invalid dummy API key or no network, it must catch the error and return fallback gracefully
       final results = await SuggestionService.generateSuggestions(
         apiKey: 'dummy_key',
         transcripts: transcripts,

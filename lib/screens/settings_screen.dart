@@ -119,6 +119,16 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 onTap: () => context.push('/settings/history'),
               ),
+              SettingsTile(
+                grouped: true,
+                icon: Icons.auto_awesome_outlined,
+                title: 'App intro',
+                subtitle: 'Replay the welcome overview',
+                onTap: () {
+                  ref.read(settingsProvider.notifier).resetOnboarding();
+                  context.go('/onboarding');
+                },
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -140,6 +150,63 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => context.push('/settings/logs'),
               ),
             ],
+          ),
+          const SizedBox(height: 20),
+          _SettingsGroup(
+            label: 'About',
+            children: [
+              SettingsTile(
+                grouped: true,
+                icon: Icons.privacy_tip_outlined,
+                title: 'Privacy & data',
+                subtitle: 'On-device storage and direct Gemini connection',
+                onTap: () => _showPrivacyDialog(context),
+              ),
+              SettingsTile(
+                grouped: true,
+                icon: Icons.description_outlined,
+                title: 'Open-source licenses',
+                subtitle: 'Third-party packages and attributions',
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: 'Velora AI',
+                  applicationVersion: 'v0.9',
+                  applicationLegalese: 'Powered by Google Gemini Live API',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Center(
+            child: Text(
+              'Velora AI · v0.9 · Powered by Google Gemini',
+              style: PageColors.of(context).caption,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPrivacyDialog(BuildContext context) {
+    final colors = PageColors.of(context);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Privacy & data', style: colors.heading),
+        content: Text(
+          'Your Gemini API key is stored locally in device secure storage. '
+          'Conversations are saved only on this device.\n\n'
+          'Voice audio and text are streamed directly to Google Gemini using '
+          'your key—Velora has no intermediary server.',
+          style: colors.body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
           ),
         ],
       ),

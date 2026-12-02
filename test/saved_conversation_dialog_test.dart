@@ -84,9 +84,9 @@ void main() {
     tester,
   ) async {
     final (session, container) = await pumpDialog(tester);
-    await tester.tap(find.text('Companion'));
+    await tester.tap(find.text('Personal Assistant'));
     await tester.pumpAndSettle();
-    expect(session.replacement, 'companion');
+    expect(session.replacement, 'assistant');
     expect(session.calls, 2);
     expect(find.text('Main assistant'), findsOneWidget);
     expect(container.read(openingSavedConversationProvider), isNull);

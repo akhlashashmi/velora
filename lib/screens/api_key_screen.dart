@@ -106,11 +106,15 @@ class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 6),
           Align(
             alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
+            child: TextButton.icon(
               onPressed: _launchUrl,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                minimumSize: const Size(0, 40),
+              ),
               icon: const Icon(Icons.open_in_new_rounded, size: 17),
               label: const Text('Get an API key'),
             ),

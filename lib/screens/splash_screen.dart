@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../providers/session_provider.dart';
+import '../providers/settings_provider.dart';
 import '../widgets/app_page.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -63,9 +64,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     }
   }
 
-  void _openStartPage() {
+  Future<void> _openStartPage() async {
+    await ref.read(settingsProvider.notifier).ready;
     if (!mounted) return;
-    context.go('/home');
+    final seen = ref.read(hasSeenOnboardingProvider);
+    context.go(seen ? '/home' : '/onboarding');
   }
 
   @override

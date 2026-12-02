@@ -103,33 +103,26 @@ class _PersonaCard extends StatelessWidget {
       selected: isSelected,
       onTap: onTap,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           PageIcon(persona.iconData, selected: isSelected),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(persona.name, style: colors.label),
-                if (persona.description.isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    persona.description,
-                    style: colors.supporting,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                const SizedBox(height: 5),
+                Text(
+                  persona.name,
+                  style: colors.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
                 Text('Voice · ${voice.name}', style: colors.caption),
               ],
             ),
           ),
-          if (isSelected) ...[
-            const SizedBox(width: 4),
-            Icon(Icons.check_rounded, size: 18, color: colors.accent),
-          ],
           const SizedBox(width: 4),
           if (onDelete == null)
             IconButton(

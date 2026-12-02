@@ -167,10 +167,11 @@ class SessionNotifier extends Notifier<SessionState> {
     _subscriptions.add(
       gemini.stateStream.listen((callState) {
         if (_endingCall) return;
+        final isReconnecting = callState == LiveCallState.connecting;
         state = state.copyWith(
           callState: callState,
-          error: gemini.lastError,
-          clearError: gemini.lastError == null,
+          error: isReconnecting ? null : gemini.lastError,
+          clearError: isReconnecting || gemini.lastError == null,
           audioBytesSent: gemini.audioBytesSent,
           audioBytesReceived: gemini.audioBytesReceived,
         );
@@ -501,7 +502,7 @@ class SessionNotifier extends Notifier<SessionState> {
       voice: voice,
       persona: persona,
       language: language,
-      sendGreeting: true,
+      sendGreeting: false,
       headlessCheck: false,
     );
   }

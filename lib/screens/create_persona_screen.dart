@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -38,6 +39,7 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
 
   late String _selectedVoiceId;
   late String _selectedIconName;
+  late ResponseLength _selectedResponseLength;
   late final bool _isEditing;
   late final bool _isPreset;
 
@@ -65,6 +67,7 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
     _promptController = TextEditingController(text: toEdit?.systemPrompt ?? '');
     _selectedVoiceId = toEdit?.defaultVoiceId ?? 'puck';
     _selectedIconName = toEdit?.iconName ?? 'chat';
+    _selectedResponseLength = toEdit?.responseLength ?? ResponseLength.short;
 
     _hasGeneratedOrLoaded = _isEditing;
   }
@@ -117,6 +120,7 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
         userInput: promptInput,
         existingDraftName: _nameController.text,
         existingDraftPrompt: _promptController.text,
+        responseLength: _selectedResponseLength,
       );
 
       if (!mounted) return;
@@ -180,6 +184,7 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
         systemPrompt: _promptController.text.trim(),
         iconName: icon,
         defaultVoiceId: _selectedVoiceId,
+        responseLength: _selectedResponseLength,
       );
 
       ref.read(settingsProvider.notifier).saveOrUpdatePersona(updatedPersona);
@@ -223,8 +228,10 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
     final colors = PageColors.of(context);
     final hasDraft = _hasGeneratedOrLoaded && _nameController.text.isNotEmpty;
     final canSave = _isManualMode || hasDraft;
-    return AppPage(
-      title: _isEditing ? 'Edit persona' : 'New persona',
+    return Stack(
+      children: [
+        AppPage(
+          title: _isEditing ? 'Edit persona' : 'New persona',
       actions: [
         if (_isPreset)
           PageIconButton(
@@ -297,6 +304,9 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
           ],
         ),
       ),
+    ),
+        if (_isGenerating) _GeneratingOverlay(colors: colors),
+      ],
     );
   }
 
@@ -315,12 +325,11 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
               : 'For example, a calm tutor who walks me through one idea at a time.',
         ),
       ),
-      if (_isGenerating) ...[
-        const SizedBox(height: 12),
-        const LinearProgressIndicator(),
-      ],
+      const SizedBox(height: 16),
+      const PageSectionLabel('Response length'),
+      _responseLengthSelector(),
       if (hasDraft) ...[
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         PagePanel(
           child: Row(
             children: [
@@ -345,7 +354,7 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 16),
         OutlinedButton(
           onPressed: _isGenerating ? null : _craftWithAi,
           child: const Text('Regenerate'),
@@ -410,6 +419,9 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
         },
       ),
       const SizedBox(height: 16),
+      const PageSectionLabel('Response length'),
+      _responseLengthSelector(),
+      const SizedBox(height: 16),
       const PageSectionLabel('Instructions'),
       TextFormField(
         controller: _promptController,
@@ -433,5 +445,52 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
           child: fields[i],
         ),
     ];
+  }
+
+  Widget _responseLengthSelector() {
+    return SegmentedButton<ResponseLength>(
+      key: const ValueKey('persona-response-length'),
+      expandedInsets: EdgeInsets.zero,
+      showSelectedIcon: false,
+      segments: [
+        for (final length in ResponseLength.values)
+          ButtonSegment(value: length, label: Text(length.label)),
+      ],
+      selected: {_selectedResponseLength},
+      onSelectionChanged: _isGenerating
+          ? null
+          : (selection) {
+              HapticFeedback.selectionClick();
+              setState(() => _selectedResponseLength = selection.single);
+            },
+    );
+  }
+}
+
+class _GeneratingOverlay extends StatelessWidget {
+  const _GeneratingOverlay({required this.colors});
+
+  final PageColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          color: colors.background.withValues(alpha: colors.dark ? 0.55 : 0.65),
+          child: Center(
+            child: SizedBox(
+              width: 64,
+              height: 64,
+              child: CircularProgressIndicator(
+                color: colors.accent,
+                strokeWidth: 4,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
 
+import '../models/persona.dart';
 import '../models/voice_profile.dart';
 import 'app_logger.dart';
 
@@ -89,6 +90,7 @@ class PersonaGeneratorService {
     required String userInput,
     String? existingDraftName,
     String? existingDraftPrompt,
+    ResponseLength responseLength = ResponseLength.short,
   }) async {
     final key = apiKey.trim();
     if (key.isEmpty) {
@@ -101,6 +103,7 @@ class PersonaGeneratorService {
       userInput: userInput,
       existingDraftName: existingDraftName,
       existingDraftPrompt: existingDraftPrompt,
+      responseLength: responseLength,
     );
 
     AppLogger.log(
@@ -156,6 +159,7 @@ class PersonaGeneratorService {
     required String userInput,
     String? existingDraftName,
     String? existingDraftPrompt,
+    ResponseLength responseLength = ResponseLength.short,
   }) {
     final buffer = StringBuffer();
     buffer.writeln(
@@ -206,9 +210,15 @@ class PersonaGeneratorService {
     buffer.writeln(
       '   - Include EXPLICIT VOCAL & EMOTION DELIVERY DIRECTIVES: Specify speech tempo, pauses, cadence, warmth or coolness, breathiness, and expressive inflections so the synthetic voice embodies the character\'s emotion.',
     );
-    buffer.writeln(
-      '   - Keep conversational turns concise (1 to 3 spoken sentences) so users can converse naturally.',
-    );
+    final lengthDirective = switch (responseLength) {
+      ResponseLength.short =>
+        'Keep conversational turns short and punchy (1 to 2 spoken sentences) so users can converse rapidly.',
+      ResponseLength.medium =>
+        'Keep conversational turns balanced and natural (3 to 5 spoken sentences) with helpful context.',
+      ResponseLength.long =>
+        'Allow thorough, detailed, and expansive spoken responses when the topic calls for depth.',
+    };
+    buffer.writeln('   - $lengthDirective');
     buffer.writeln(
       '   - STRICT SPOKEN RULES: Never use markdown headers, asterisks (*actions*), bullet lists, code blocks, or emojis. Write solely in natural spoken conversational language.',
     );

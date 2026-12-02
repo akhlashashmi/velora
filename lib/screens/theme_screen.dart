@@ -35,6 +35,15 @@ class ThemeScreen extends ConsumerWidget {
               settings.updateThemeMode(ThemeMode.light);
             },
           ),
+          const SizedBox(height: 8),
+          SettingsTile(
+            icon: Icons.brightness_auto_outlined,
+            title: 'System',
+            selected: theme == ThemeMode.system,
+            onTap: () {
+              settings.updateThemeMode(ThemeMode.system);
+            },
+          ),
         ],
       ),
     );

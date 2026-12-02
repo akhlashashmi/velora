@@ -11,9 +11,7 @@ import '../models/persona.dart';
 import '../models/session_state.dart';
 import '../providers/session_provider.dart';
 import '../providers/settings_provider.dart';
-import '../providers/voice_provider.dart';
 import '../services/audio_service.dart';
-import '../services/conversation_export_service.dart';
 import '../services/error_service.dart';
 import '../services/suggestion_service.dart';
 import '../theme/app_colors.dart';
@@ -436,6 +434,7 @@ class _TopBar extends ConsumerWidget {
 
   const _TopBar({required this.isDark});
 
+  /*
   Future<void> _exportConversation(BuildContext context, WidgetRef ref) async {
     HapticFeedback.lightImpact();
     final session = ref.read(sessionProvider);
@@ -486,36 +485,63 @@ class _TopBar extends ConsumerWidget {
     ref.read(sessionProvider.notifier).clearChat();
     AppSnackbar.showSuccess(context, 'Chat history cleared.');
   }
+  */
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        // The title also opens the navigation drawer.
-        Builder(
-          builder: (ctx) => TextButton(
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              Scaffold.of(ctx).openDrawer();
-            },
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              minimumSize: const Size(0, 48),
-              foregroundColor: isDark
-                  ? Colors.white
-                  : AppColors.lightTextPrimary,
-              textStyle: GoogleFonts.poppins(
-                fontSize: 21,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // Left: Drawer icon + Velora title
+          Builder(
+            builder: (ctx) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    Scaffold.of(ctx).openDrawer();
+                  },
+                  alignment: Alignment.centerLeft,
+                  style: IconButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(24, 48),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  tooltip: 'Open menu',
+                  icon: Icon(
+                    Icons.menu_rounded,
+                    color: isDark ? Colors.white : AppColors.lightTextPrimary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                TextButton(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  Scaffold.of(ctx).openDrawer();
+                },
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: const Size(0, 48),
+                  foregroundColor: isDark
+                      ? Colors.white
+                      : AppColors.lightTextPrimary,
+                  textStyle: GoogleFonts.poppins(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                child: const Text('Velora AI'),
               ),
-            ),
-            child: const Text('Velora'),
+            ],
           ),
         ),
 
-        // Right: More Options Dropdown (Download chat & Clear chat)
+        // Right: More Options Dropdown (Download chat & Clear chat) - temporarily hidden
+        /*
         Theme(
           data: Theme.of(context).copyWith(
             cardColor: isDark
@@ -617,7 +643,9 @@ class _TopBar extends ConsumerWidget {
             ],
           ),
         ),
+        */
       ],
+      ),
     );
   }
 }
@@ -1523,8 +1551,6 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
 
   @override
   Widget build(BuildContext context) {
-    final voice = ref.watch(selectedVoiceProvider);
-    final persona = ref.watch(selectedPersonaProvider);
     final colors = PageColors.of(context);
     final recent = ref.watch(paginatedDrawerConversationsProvider(_limit));
     final currentId = ref.watch(
@@ -1563,145 +1589,98 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 8),
-              Semantics(
-                key: const ValueKey('drawer-persona-picker'),
-                button: true,
-                label: 'Choose persona',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => navigate('/settings/personas'),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 16,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 52,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: [
-                                voice.avatarGradientStart,
-                                voice.avatarGradientEnd,
-                              ],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: voice.avatarGradientStart.withValues(
-                                  alpha: 0.35,
-                                ),
-                                blurRadius: 14,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          ),
-                          child: Icon(
-                            persona.iconData,
-                            color: Colors.white,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                persona.name,
-                                style: GoogleFonts.poppins(
-                                  color: colors.text,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 18,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                '${voice.name} (${voice.gender.name})',
-                                style: colors.supporting,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                child: Text(
+                  'Velora AI',
+                  style: GoogleFonts.poppins(
+                    color: colors.text,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
                   ),
                 ),
               ),
               const SizedBox(height: 6),
-              Divider(height: 1, color: colors.border),
-              const SizedBox(height: 6),
               _DrawerAction(
                 key: const ValueKey('drawer-new-conversation'),
-                icon: Icons.add_comment_outlined,
-                label: 'New conversation',
+                icon: Icons.maps_ugc_rounded,
+                label: 'New',
                 onTap: startNewConversation,
               ),
+              _DrawerAction(
+                key: const ValueKey('drawer-personas'),
+                icon: Icons.auto_awesome_outlined,
+                label: 'Personas',
+                onTap: () => navigate('/settings/personas'),
+              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                child: Text('Recent conversations', style: colors.caption),
+                padding: const EdgeInsets.fromLTRB(12, 22, 12, 10),
+                child: Text(
+                  'History',
+                  style: colors.label.copyWith(fontWeight: FontWeight.w600),
+                ),
               ),
               Expanded(
-                child: recent.hasError && _cachedConversations.isEmpty
-                    ? PageMessage(
-                        icon: Icons.history_rounded,
-                        title: 'Couldn’t load conversations',
-                        message: 'Please try again.',
-                        action: TextButton(
-                          onPressed: () => ref.invalidate(
-                            paginatedDrawerConversationsProvider(_limit),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 280),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  layoutBuilder: (currentChild, previousChildren) {
+                    return Stack(
+                      alignment: Alignment.topCenter,
+                      children: [
+                        ...previousChildren,
+                        if (currentChild != null) currentChild,
+                      ],
+                    );
+                  },
+                  child: recent.hasError && _cachedConversations.isEmpty
+                      ? PageMessage(
+                          key: const ValueKey('drawer-error'),
+                          icon: Icons.history_rounded,
+                          title: 'Couldn’t load conversations',
+                          message: 'Please try again.',
+                          action: TextButton(
+                            onPressed: () => ref.invalidate(
+                              paginatedDrawerConversationsProvider(_limit),
+                            ),
+                            child: const Text('Retry'),
                           ),
-                          child: const Text('Retry'),
-                        ),
-                      )
-                    : !recent.hasValue && _cachedConversations.isEmpty
-                    ? const SizedBox.shrink()
-                    : visible.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        child: Text(
-                          'Your conversations will appear here.',
-                          style: colors.supporting,
-                        ),
-                      )
-                    : ListView.separated(
-                        key: const PageStorageKey('drawer-recent-conversations'),
-                        controller: _scrollController,
-                        padding: const EdgeInsets.only(bottom: 8),
-                        itemCount: visible.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 2),
-                        itemBuilder: (context, index) {
-                          final conversation = visible[index];
-                          final selected = currentId == conversation.id;
-                          final title = conversation.preview.isNotEmpty
-                              ? conversation.preview
-                              : conversation.personaName;
-                          return Semantics(
-                            selected: selected,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? colors.text.withValues(
-                                        alpha: colors.dark ? 0.055 : 0.04,
-                                      )
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(12),
-                                border: selected
-                                    ? Border.all(
-                                        color: colors.border.withValues(
-                                          alpha: 0.55,
-                                        ),
-                                      )
-                                    : null,
-                              ),
+                        )
+                      : !recent.hasValue && _cachedConversations.isEmpty
+                      ? _DrawerConversationsShimmer(
+                          key: const ValueKey('drawer-shimmer'),
+                          colors: colors,
+                        )
+                      : visible.isEmpty
+                      ? Padding(
+                          key: const ValueKey('drawer-empty'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Text(
+                            'Your conversations will appear here.',
+                            style: colors.supporting,
+                          ),
+                        )
+                      : ListView.separated(
+                          key: const PageStorageKey(
+                            'drawer-recent-conversations',
+                          ),
+                          controller: _scrollController,
+                          padding: const EdgeInsets.only(bottom: 8),
+                          itemCount: visible.length,
+                          separatorBuilder: (_, _) => const SizedBox.shrink(),
+                          itemBuilder: (context, index) {
+                            final conversation = visible[index];
+                            final selected = currentId == conversation.id;
+                            final title = conversation.preview.isNotEmpty
+                                ? conversation.preview
+                                : conversation.personaName;
+                            return Semantics(
+                              selected: selected,
                               child: Material(
                                 color: Colors.transparent,
                                 borderRadius: BorderRadius.circular(12),
@@ -1719,26 +1698,15 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
                                         ),
                                   child: ConstrainedBox(
                                     constraints: const BoxConstraints(
-                                      minHeight: 44,
+                                      minHeight: 38,
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 12,
-                                        vertical: 10,
+                                        vertical: 8,
                                       ),
                                       child: Row(
                                         children: [
-                                          if (selected) ...[
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color: colors.accent,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
-                                          ],
                                           Expanded(
                                             child: Text(
                                               title,
@@ -1751,22 +1719,21 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
                                                         fontWeight: selected
                                                             ? FontWeight.w500
                                                             : FontWeight.w400,
-                                                        color: selected
-                                                            ? colors.text
-                                                            : colors.muted,
+                                                        color: colors.text,
                                                         height: 1.35,
                                                       ),
-                                              maxLines: 2,
+                                              maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
-                                          if (openingId ==
-                                              conversation.id) ...[
-                                            const SizedBox(width: 8),
-                                            const SizedBox.square(
-                                              dimension: 14,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
+                                          if (selected) ...[
+                                            const SizedBox(width: 10),
+                                            Container(
+                                              width: 6,
+                                              height: 6,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: colors.accent,
                                               ),
                                             ),
                                           ],
@@ -1776,16 +1743,14 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
                                   ),
                                 ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                            );
+                          },
+                        ),
+                ),
               ),
               const SizedBox(height: 8),
-              Divider(height: 1, color: colors.border),
-              const SizedBox(height: 4),
               _DrawerAction(
-                icon: Icons.settings_outlined,
+                icon: Icons.tune_rounded,
                 label: 'Settings',
                 onTap: () => navigate('/settings'),
               ),
@@ -1828,6 +1793,54 @@ class _DrawerAction extends StatelessWidget {
         ),
         onTap: onTap,
       ),
+    );
+  }
+}
+
+
+class _DrawerConversationsShimmer extends StatelessWidget {
+  const _DrawerConversationsShimmer({super.key, required this.colors});
+
+  final PageColors colors;
+
+  static const List<double> _widthFactors = [0.84, 0.66, 0.78, 0.54, 0.72];
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = colors.dark
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.black.withValues(alpha: 0.06);
+    final shimmerColor = colors.dark
+        ? Colors.white.withValues(alpha: 0.05)
+        : Colors.white.withValues(alpha: 0.25);
+
+    return Column(
+      mainAxisSize: MainAxisSize.max,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final widthFactor in _widthFactors)
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 34),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: widthFactor,
+                  child: Container(
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: baseColor,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      )
+                      .animate(onPlay: (controller) => controller.repeat())
+                      .shimmer(duration: 1400.ms, color: shimmerColor),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

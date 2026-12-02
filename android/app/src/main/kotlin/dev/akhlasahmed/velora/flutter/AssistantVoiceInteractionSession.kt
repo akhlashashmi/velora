@@ -36,7 +36,6 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
     private var lockedPromptActive = false
 
     private var cardView: LinearLayout? = null
-    private var personaText: TextView? = null
     private var statusText: TextView? = null
     private var captionScroll: ScrollView? = null
     private var userCaptionText: TextView? = null
@@ -184,33 +183,19 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val titleCol = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-
-        val persona = TextView(ctx).apply {
-            text = "Companion"
-            setTextColor(p.text)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        personaText = persona
-
         val status = TextView(ctx).apply {
             text = "Connecting…"
-            setTextColor(p.muted)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(p.text)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         statusText = status
 
-        titleCol.addView(persona)
-        titleCol.addView(status)
-        footer.addView(titleCol)
+        footer.addView(status)
 
         val muteBtn = createIconButton(
             drawable = MicIconDrawable(p.text, dp(17), muted = false),
@@ -390,7 +375,6 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
     }
 
     private fun renderLockedState() {
-        personaText?.text = "Velora"
         statusText?.text = "Unlock to start"
         muteButton?.visibility = View.GONE
         captionScroll?.visibility = View.VISIBLE
@@ -417,22 +401,24 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
 
         muteButton?.visibility = View.VISIBLE
 
-        personaText?.text = state.personaName
         statusText?.text = when {
-            state.callState == "error" -> "Action needed"
+            state.callState == "error" && !state.actionLabel.isNullOrBlank() -> "Action needed"
+            state.callState == "error" -> "Disconnected"
             state.muted -> "Muted"
             state.callState == "connecting" -> "Connecting…"
             state.callState == "connected" -> "Connected"
             state.callState == "listening" -> "Listening"
             state.callState == "thinking" -> "Thinking…"
             state.callState == "speaking" -> "Speaking"
-            state.callState == "disconnected" -> "Ended"
+            state.callState == "disconnected" -> "Disconnected"
             else -> "Ready"
         }
 
         val hasUser = state.userCaption.isNotBlank()
         val hasModel = state.modelCaption.isNotBlank()
-        val hasError = !state.error.isNullOrBlank()
+        // Never surface raw technical/network errors on the assistant bar;
+        // only show user-actionable setup prompts that include an action button.
+        val hasError = !state.error.isNullOrBlank() && !state.actionLabel.isNullOrBlank()
 
         userCaptionText?.apply {
             visibility = if (hasUser) View.VISIBLE else View.GONE

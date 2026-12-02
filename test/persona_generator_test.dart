@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:velora/models/persona.dart';
 import 'package:velora/models/voice_profile.dart';
 import 'package:velora/services/persona_generator_service.dart';
 
@@ -26,7 +27,13 @@ void main() {
 
       // Verify strict spoken conversation rules
       expect(prompt, contains('Never use markdown headers'));
-      expect(prompt, contains('concise (1 to 3 spoken sentences)'));
+      expect(prompt, contains('1 to 2 spoken sentences'));
+
+      final longPrompt = PersonaGeneratorService.buildGenerationPrompt(
+        userInput: 'A cozy campfire storyteller',
+        responseLength: ResponseLength.long,
+      );
+      expect(longPrompt, contains('thorough, detailed, and expansive'));
     });
 
     test('Includes existing draft name and prompt notes if provided', () {
