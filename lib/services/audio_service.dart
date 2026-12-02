@@ -137,7 +137,7 @@ class AudioService {
       noiseSuppress: true,
       androidConfig: AndroidRecordConfig(
         audioSource: AndroidAudioSource.voiceCommunication,
-        audioManagerMode: AudioManagerMode.modeInCommunication,
+        audioManagerMode: AudioManagerMode.modeNormal,
         speakerphone: true,
         manageBluetooth: true,
       ),

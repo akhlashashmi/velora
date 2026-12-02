@@ -44,6 +44,7 @@ class GeminiLiveService {
   final String modelId;
   final String voiceName;
   final String systemPrompt;
+  final String? thinkingLevel;
   final Iterable<TranscriptEvent> Function()? conversationHistory;
   final WebSocketChannel Function(Uri) _connectSocket;
 
@@ -105,9 +106,10 @@ class GeminiLiveService {
 
   GeminiLiveService({
     required this.apiKey,
-    this.modelId = 'models/gemini-3.8-live',
-    this.voiceName = 'Puck',
+    this.modelId = 'models/gemini-4-live',
+    this.voiceName = 'Ursa',
     this.systemPrompt = defaultSystemPrompt,
+    this.thinkingLevel,
     this.conversationHistory,
     this.enableTranscription = true,
     this.silenceDurationMs = 650,
@@ -363,6 +365,8 @@ class GeminiLiveService {
             'prebuiltVoiceConfig': <String, dynamic>{'voiceName': voiceName},
           },
         },
+        if (thinkingLevel != null)
+          'thinkingConfig': <String, dynamic>{'thinkingLevel': thinkingLevel},
       },
       'systemInstruction': <String, dynamic>{
         'parts': <Map<String, dynamic>>[

@@ -81,8 +81,8 @@ void main() {
 
       final result = GeneratedPersonaResult.fromJson(json);
 
-      // Should safely fall back to 'puck' and 'chat'
-      expect(result.recommendedVoiceId, 'puck');
+      // Should safely fall back to 'ursa' and 'chat'
+      expect(result.recommendedVoiceId, 'ursa');
       expect(result.iconName, 'chat');
       expect(result.name, 'Random Persona');
     });
@@ -122,9 +122,21 @@ void main() {
       expect(iconQ['type'], 'choice');
       expect(
         (voiceQ['criteria'] as Map<String, dynamic>).length,
-        VoiceProfile.all.length,
+        VoiceProfile.availableForModel('gemini-4-live', includePremium: false).length,
       );
       expect((iconQ['criteria'] as Map<String, dynamic>).keys, contains('psychology'));
+
+      final g38Payload = PersonaGeneratorService.buildDecisionRequestPayload(
+        'Calm mindfulness coach',
+        preferGemini4Voices: false,
+      );
+      final g38VoiceQ =
+          (g38Payload['questions'] as Map<String, dynamic>)['voice']
+              as Map<String, dynamic>;
+      expect(
+        (g38VoiceQ['criteria'] as Map<String, dynamic>).length,
+        VoiceProfile.availableForModel('gemini-3.8-live', includePremium: false).length,
+      );
     });
 
     test('Parses valid voice and icon choices and ignores invalid ones', () {

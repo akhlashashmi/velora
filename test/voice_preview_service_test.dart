@@ -44,14 +44,24 @@ void main() {
       'Sadachbia',
       'Sadaltager',
       'Sulafat',
+      'Dipper',
+      'Pegasus',
+      'Orbit',
+      'Orion',
+      'Ursa',
+      'Vega',
+      'Capella',
+      'Eclipse',
+      'Flare',
+      'Glow',
     };
     expect(
       VoiceProfile.all.map((voice) => voice.name),
       unorderedEquals(published),
     );
-    expect(VoiceProfile.all.map((voice) => voice.id).toSet(), hasLength(30));
-    expect(VoiceProfile.maleVoices, hasLength(16));
-    expect(VoiceProfile.femaleVoices, hasLength(14));
+    expect(VoiceProfile.all.map((voice) => voice.id).toSet(), hasLength(40));
+    expect(VoiceProfile.maleVoices, hasLength(20));
+    expect(VoiceProfile.femaleVoices, hasLength(20));
     expect(VoiceProfile.getById('pulcherrima').gender, VoiceGender.female);
   });
 

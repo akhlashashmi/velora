@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_settings.dart';
+import '../models/live_model.dart';
 import '../models/persona.dart';
 import '../services/settings_service.dart';
 
@@ -40,6 +41,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await ref.read(settingsServiceProvider).saveVoiceId(voiceId);
     if (!ref.mounted) return;
     state = state.copyWith(selectedVoiceId: voiceId);
+  }
+
+  Future<void> updateModelId(String modelId) async {
+    final normalized = LiveModelOption.byId(modelId).id;
+    await ref.read(settingsServiceProvider).saveModelId(normalized);
+    if (!ref.mounted) return;
+    state = state.copyWith(selectedModelId: normalized);
   }
 
   Future<void> updateThemeMode(ThemeMode mode) async {
@@ -213,6 +221,11 @@ final themeModeProvider = Provider<ThemeMode>((ref) {
 
 final selectedVoiceIdProvider = Provider<String>((ref) {
   return ref.watch(settingsProvider).selectedVoiceId;
+});
+
+final selectedModelProvider = Provider<LiveModelOption>((ref) {
+  final id = ref.watch(settingsProvider.select((s) => s.selectedModelId));
+  return LiveModelOption.byId(id);
 });
 
 final languageProvider = Provider<String>((ref) {

@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings.dart';
+import '../models/live_model.dart';
 import '../models/persona.dart';
 
 class SettingsService {
   static const String _logName = 'SettingsService';
   static const _apiKeyKey = 'gemini_api_key';
   static const _voiceIdKey = 'selected_voice_id';
+  static const _modelIdKey = 'selected_model_id';
   static const _themeModeKey = 'theme_mode';
   static const _languageKey = 'language';
   static const _selectedPersonaKey = 'selected_persona_id';
@@ -28,7 +30,10 @@ class SettingsService {
     );
     final prefs = await SharedPreferences.getInstance();
     final apiKey = await _migrateLegacyApiKey(prefs);
-    final voiceId = prefs.getString(_voiceIdKey) ?? 'puck';
+    final voiceId = prefs.getString(_voiceIdKey) ?? 'ursa';
+    final modelId = LiveModelOption.byId(
+      prefs.getString(_modelIdKey) ?? LiveModelOption.defaultId,
+    ).id;
     final themeStr = prefs.getString(_themeModeKey);
     final lang = prefs.getString(_languageKey) ?? 'English (US)';
     final selectedPersonaId =
@@ -60,6 +65,7 @@ class SettingsService {
     return AppSettings(
       apiKey: apiKey,
       selectedVoiceId: voiceId,
+      selectedModelId: modelId,
       themeMode: _parseThemeMode(themeStr),
       language: lang,
       selectedPersonaId: selectedPersonaId,
@@ -195,6 +201,16 @@ class SettingsService {
     );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_onboardingSeenKey, seen);
+  }
+
+  Future<void> saveModelId(String modelId) async {
+    final normalized = LiveModelOption.byId(modelId).id;
+    developer.log(
+      'Saving model ID "$normalized" to SharedPreferences',
+      name: _logName,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_modelIdKey, normalized);
   }
 
   ThemeMode _parseThemeMode(String? value) {

@@ -44,7 +44,7 @@ class GeneratedPersonaResult {
     ];
     final validVoice = allVoices.any((v) => v.id.toLowerCase() == rawVoiceId)
         ? rawVoiceId
-        : 'puck';
+        : 'ursa';
 
     // Validate icon name
     const validIcons = {
@@ -91,6 +91,7 @@ class PersonaGeneratorService {
     String? existingDraftName,
     String? existingDraftPrompt,
     ResponseLength responseLength = ResponseLength.short,
+    bool preferGemini4Voices = true,
   }) async {
     final key = apiKey.trim();
     if (key.isEmpty) {
@@ -104,11 +105,12 @@ class PersonaGeneratorService {
       existingDraftName: existingDraftName,
       existingDraftPrompt: existingDraftPrompt,
       responseLength: responseLength,
+      preferGemini4Voices: preferGemini4Voices,
     );
 
     AppLogger.log(
       'PersonaGenerator',
-      'Invoking $_primaryModel + $_decisionModel for input: "$userInput"',
+      'Invoking $_primaryModel + $_decisionModel for input: "$userInput" (preferGemini4Voices: $preferGemini4Voices)',
     );
 
     final decisionFuture = _decideVoiceAndIcon(
@@ -116,6 +118,7 @@ class PersonaGeneratorService {
       userInput: userInput,
       existingDraftName: existingDraftName,
       existingDraftPrompt: existingDraftPrompt,
+      preferGemini4Voices: preferGemini4Voices,
     );
 
     GeneratedPersonaResult generated;
@@ -154,13 +157,42 @@ class PersonaGeneratorService {
     );
   }
 
-  /// Builds the master prompt with full 30-voice emotional catalog and guidelines.
+  /// Returns the non-premium voice catalog for persona generation.
+  /// When [preferGemini4Voices] is true (Gemini 4 Live active), prioritizes
+  /// the new Gemini 4 voices first; when false (Gemini 3.8 Live), returns only
+  /// the 30 classic voices compatible with 3.8 Live.
+  static List<VoiceProfile> _catalogForGeneration({
+    required bool preferGemini4Voices,
+  }) {
+    if (!preferGemini4Voices) {
+      return VoiceProfile.availableForModel(
+        'gemini-3.8-live',
+        includePremium: false,
+      );
+    }
+    final available = VoiceProfile.availableForModel(
+      'gemini-4-live',
+      includePremium: false,
+    );
+    final g4 = available.where((v) => v.requiresGemini4).toList();
+    final classic = available.where((v) => !v.requiresGemini4).toList();
+    return [...g4, ...classic];
+  }
+
+  /// Builds the master prompt with the active model's voice catalog and guidelines.
   static String buildGenerationPrompt({
     required String userInput,
     String? existingDraftName,
     String? existingDraftPrompt,
     ResponseLength responseLength = ResponseLength.short,
+    bool preferGemini4Voices = true,
   }) {
+    final catalog = _catalogForGeneration(
+      preferGemini4Voices: preferGemini4Voices,
+    );
+    final maleVoices = catalog.where((v) => v.gender == VoiceGender.male);
+    final femaleVoices = catalog.where((v) => v.gender == VoiceGender.female);
+
     final buffer = StringBuffer();
     buffer.writeln(
       'You are the Master Persona Architect for Velora, a next-generation real-time voice assistant app.',
@@ -172,16 +204,18 @@ class PersonaGeneratorService {
 
     buffer.writeln('=== OFFICIAL GEMINI LIVE PREBUILT VOICES CATALOG ===');
     buffer.writeln('MALE VOICES:');
-    for (final v in VoiceProfile.maleVoices) {
+    for (final v in maleVoices) {
+      final tierTag = v.requiresGemini4 ? ' [Gemini 4 Live - Priority]' : '';
       buffer.writeln(
-        '- ID: "${v.id}" | Name: ${v.name} | Descriptor: ${v.descriptor} | Perception traits: ${_getAcousticTraits(v.id)}',
+        '- ID: "${v.id}" | Name: ${v.name} | Descriptor: ${v.descriptor}$tierTag | Perception traits: ${_getAcousticTraits(v.id)}',
       );
     }
     buffer.writeln();
     buffer.writeln('FEMALE VOICES:');
-    for (final v in VoiceProfile.femaleVoices) {
+    for (final v in femaleVoices) {
+      final tierTag = v.requiresGemini4 ? ' [Gemini 4 Live - Priority]' : '';
       buffer.writeln(
-        '- ID: "${v.id}" | Name: ${v.name} | Descriptor: ${v.descriptor} | Perception traits: ${_getAcousticTraits(v.id)}',
+        '- ID: "${v.id}" | Name: ${v.name} | Descriptor: ${v.descriptor}$tierTag | Perception traits: ${_getAcousticTraits(v.id)}',
       );
     }
     buffer.writeln();
@@ -194,6 +228,11 @@ class PersonaGeneratorService {
 
     buffer.writeln('=== ARCHITECTURAL GUIDELINES ===');
     buffer.writeln('1. VOICE & EMOTION SYNERGY (CRITICAL):');
+    if (preferGemini4Voices) {
+      buffer.writeln(
+        '   - PRIORITIZE voices marked [Gemini 4 Live - Priority] (dipper, pegasus, orbit, orion, ursa, vega, capella, eclipse) by default whenever they fit the persona.',
+      );
+    }
     buffer.writeln(
       '   - Select the single best voice from the catalog whose timbre, descriptor, and acoustic energy naturally carry the emotional weight the persona demands.',
     );
@@ -295,6 +334,16 @@ class PersonaGeneratorService {
       case 'sadaltager':
         return 'Knowledgeable, seasoned, wise, patient, venerable';
 
+      // Gemini 4 Live Male
+      case 'dipper':
+        return 'Engaged, deeper, attentive, conversational, grounded';
+      case 'pegasus':
+        return 'Deep, resonant, confident, steady, warm';
+      case 'orbit':
+        return 'Energetic, deeper, dynamic, upbeat, modern';
+      case 'orion':
+        return 'Calm, deeper, bright, composed, reassuring';
+
       // Female
       case 'pulcherrima':
         return 'Forward, bold, assertive, daring, modern';
@@ -324,6 +373,20 @@ class PersonaGeneratorService {
         return 'Gentle, compassionate, empathetic, tender, kind';
       case 'sulafat':
         return 'Warm, comforting, deeply empathetic, maternal, nurturing';
+
+      // Gemini 4 Live Female
+      case 'ursa':
+        return 'Balanced, engaged, mid-range, natural, versatile';
+      case 'vega':
+        return 'Bright, higher-pitched, crisp, upbeat, expressive';
+      case 'capella':
+        return 'Serene, higher-pitched, British accent, poised, refined';
+      case 'eclipse':
+        return 'Lively, energetic, mid-range, spirited, expressive';
+      case 'flare':
+        return 'Warm, expressive, modern, vibrant';
+      case 'glow':
+        return 'Gentle, soothing, soft, luminous';
 
       default:
         return 'Balanced, natural, expressive';
@@ -424,6 +487,7 @@ class PersonaGeneratorService {
     required String userInput,
     String? existingDraftName,
     String? existingDraftPrompt,
+    bool preferGemini4Voices = true,
   }) async {
     final client = HttpClient();
     client.connectionTimeout = const Duration(seconds: 5);
@@ -443,14 +507,20 @@ class PersonaGeneratorService {
         inputBuffer.write('\nDraft notes: ${existingDraftPrompt.trim()}');
       }
 
-      final payload = buildDecisionRequestPayload(inputBuffer.toString());
+      final payload = buildDecisionRequestPayload(
+        inputBuffer.toString(),
+        preferGemini4Voices: preferGemini4Voices,
+      );
       request.write(jsonEncode(payload));
       final response = await request.close().timeout(
         const Duration(seconds: 8),
       );
       if (response.statusCode != 200) return null;
       final body = await response.transform(utf8.decoder).join();
-      return parseDecisionResponse(jsonDecode(body) as Map<String, dynamic>);
+      return parseDecisionResponse(
+        jsonDecode(body) as Map<String, dynamic>,
+        preferGemini4Voices: preferGemini4Voices,
+      );
     } catch (e) {
       developer.log(
         'Decision model $_decisionModel fallback: $e',
@@ -464,10 +534,17 @@ class PersonaGeneratorService {
 
   /// Builds the `gemini-decision-1` Decisions API payload for voice and icon
   /// classification.
-  static Map<String, dynamic> buildDecisionRequestPayload(String input) {
+  static Map<String, dynamic> buildDecisionRequestPayload(
+    String input, {
+    bool preferGemini4Voices = true,
+  }) {
+    final catalog = _catalogForGeneration(
+      preferGemini4Voices: preferGemini4Voices,
+    );
     final voiceCriteria = <String, String>{
-      for (final v in VoiceProfile.all)
-        v.id: '${v.gender.name} voice (${v.descriptor}): ${_getAcousticTraits(v.id)}',
+      for (final v in catalog)
+        v.id:
+            '${v.gender.name} voice (${v.descriptor}${v.requiresGemini4 ? ", Gemini 4 priority" : ""}): ${_getAcousticTraits(v.id)}',
     };
     return {
       'model': _decisionModel,
@@ -475,8 +552,9 @@ class PersonaGeneratorService {
       'questions': {
         'voice': {
           'type': 'choice',
-          'instructions':
-              'Choose the single best voice ID whose gender, tone, and acoustic traits match this persona.',
+          'instructions': preferGemini4Voices
+              ? 'Choose the single best voice ID whose gender, tone, and acoustic traits match this persona. Prioritize Gemini 4 priority voices by default when they fit well.'
+              : 'Choose the single best voice ID whose gender, tone, and acoustic traits match this persona.',
           'criteria': voiceCriteria,
         },
         'icon': {
@@ -499,8 +577,9 @@ class PersonaGeneratorService {
 
   /// Parses the `answers` map returned by `POST /v1beta/decisions`.
   static ({String? voiceId, String? iconName})? parseDecisionResponse(
-    Map<String, dynamic> json,
-  ) {
+    Map<String, dynamic> json, {
+    bool preferGemini4Voices = true,
+  }) {
     final answers = json['answers'];
     if (answers is! Map<String, dynamic>) return null;
 
@@ -513,9 +592,12 @@ class PersonaGeneratorService {
         .toLowerCase()
         .trim();
 
+    final allowed = _catalogForGeneration(
+      preferGemini4Voices: preferGemini4Voices,
+    );
     final validVoice =
         voiceChoice != null &&
-            VoiceProfile.all.any((v) => v.id.toLowerCase() == voiceChoice)
+            allowed.any((v) => v.id.toLowerCase() == voiceChoice)
         ? voiceChoice
         : null;
     const validIcons = {

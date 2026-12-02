@@ -16,6 +16,8 @@ import '../widgets/app_page.dart';
 import '../widgets/app_action_button.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/floating_scroll_header.dart';
+import '../widgets/settings_tile.dart';
+import 'voice_selection_screen.dart';
 
 class CreatePersonaScreen extends ConsumerStatefulWidget {
   final Persona? personaToEdit;
@@ -65,7 +67,7 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
     _nameController = TextEditingController(text: toEdit?.name ?? '');
     _descController = TextEditingController(text: toEdit?.description ?? '');
     _promptController = TextEditingController(text: toEdit?.systemPrompt ?? '');
-    _selectedVoiceId = toEdit?.defaultVoiceId ?? 'puck';
+    _selectedVoiceId = toEdit?.defaultVoiceId ?? 'ursa';
     _selectedIconName = toEdit?.iconName ?? 'chat';
     _selectedResponseLength = toEdit?.responseLength ?? ResponseLength.short;
 
@@ -115,12 +117,15 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
     HapticFeedback.selectionClick();
 
     try {
+      final preferGemini4Voices =
+          ref.read(selectedModelProvider).id == 'gemini-4-live';
       final result = await PersonaGeneratorService.craftPersona(
         apiKey: apiKey,
         userInput: promptInput,
         existingDraftName: _nameController.text,
         existingDraftPrompt: _promptController.text,
         responseLength: _selectedResponseLength,
+        preferGemini4Voices: preferGemini4Voices,
       );
 
       if (!mounted) return;
@@ -331,6 +336,7 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
       if (hasDraft) ...[
         const SizedBox(height: 16),
         PagePanel(
+          onTap: _isGenerating ? null : _pickVoice,
           child: Row(
             children: [
               const PageIcon(
@@ -345,12 +351,13 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
                     Text(_nameController.text, style: colors.label),
                     const SizedBox(height: 3),
                     Text(
-                      'Voice · ${VoiceProfile.getById(_selectedVoiceId).name}',
+                      'Voice · ${_voiceSummary(VoiceProfile.getById(_selectedVoiceId))}',
                       style: colors.supporting,
                     ),
                   ],
                 ),
               ),
+              Icon(Icons.chevron_right_rounded, color: colors.muted),
             ],
           ),
         ),
@@ -372,10 +379,43 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
     ];
   }
 
+  Future<void> _pickVoice() async {
+    HapticFeedback.selectionClick();
+    await Navigator.of(context).push<VoiceProfile>(
+      MaterialPageRoute(
+        builder: (_) => VoiceSelectionScreen(
+          initialVoiceId: _selectedVoiceId,
+          onVoiceSelected: (voice) {
+            if (!mounted) return;
+            setState(() => _selectedVoiceId = voice.id);
+          },
+        ),
+      ),
+    );
+  }
+
+  String _voiceSummary(VoiceProfile voice) {
+    final gender = voice.gender == VoiceGender.male ? 'Male' : 'Female';
+    final parts = <String>[
+      voice.name,
+      gender,
+      voice.descriptor,
+      if (voice.requiresGemini4) 'Gemini 4',
+      if (voice.isPremium) 'Paid',
+    ];
+    return parts.join(' · ');
+  }
+
   List<Widget> _manualFields(PageColors colors) {
-    final allVoices = [
-      ...VoiceProfile.femaleVoices,
-      ...VoiceProfile.maleVoices,
+    final selectedVoice = VoiceProfile.getById(_selectedVoiceId);
+    final selectedGender = selectedVoice.gender == VoiceGender.male
+        ? 'Male'
+        : 'Female';
+    final selectedTags = <String>[
+      selectedGender,
+      selectedVoice.descriptor,
+      if (selectedVoice.requiresGemini4) 'Gemini 4',
+      if (selectedVoice.isPremium) 'Paid',
     ];
 
     final fields = [
@@ -397,26 +437,11 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
       ),
       const SizedBox(height: 16),
       const PageSectionLabel('Voice'),
-      DropdownButtonFormField<String>(
-        initialValue: _selectedVoiceId,
-        isExpanded: true,
-        dropdownColor: colors.surface,
-        style: colors.body,
-        decoration: const InputDecoration(),
-        items: [
-          for (final voice in allVoices)
-            DropdownMenuItem(
-              value: voice.id,
-              child: Text(
-                '${voice.name} · ${voice.descriptor}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-        ],
-        onChanged: (value) {
-          if (value != null) setState(() => _selectedVoiceId = value);
-        },
+      SettingsTile(
+        icon: Icons.graphic_eq_rounded,
+        title: selectedVoice.name,
+        subtitle: selectedTags.join(' · '),
+        onTap: _isGenerating ? null : _pickVoice,
       ),
       const SizedBox(height: 16),
       const PageSectionLabel('Response length'),

@@ -319,7 +319,7 @@ class SessionNotifier extends Notifier<SessionState> {
 
     final conversationId = _conversationId;
     final persona = _callPersona ?? Persona.getById('companion');
-    final voice = _callVoice ?? VoiceProfile.getById('puck');
+    final voice = _callVoice ?? VoiceProfile.getById('ursa');
 
     try {
       if (conversationId != null &&
@@ -738,10 +738,15 @@ class SessionNotifier extends Notifier<SessionState> {
       if (invocationId != null && _latestInvocationId != invocationId) return;
       _audio.allowBargeIn = state.allowInterrupt;
 
+      final selectedModel = ref.read(selectedModelProvider);
+      final effectiveVoiceName =
+          voice.requiresGemini4 && selectedModel.id != 'gemini-4-live'
+          ? 'Puck'
+          : voice.name;
       final gemini = GeminiLiveService(
         apiKey: apiKey,
-        modelId: 'models/gemini-3.8-live',
-        voiceName: voice.name,
+        modelId: selectedModel.apiModelId,
+        voiceName: effectiveVoiceName,
         systemPrompt: systemPrompt,
         conversationHistory: () => state.transcripts.map(
           (entry) => TranscriptEvent(
