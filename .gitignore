@@ -51,3 +51,10 @@ docs/
 # Android release signing
 android/key.properties
 android/app/*.jks
+
+# Local website, deployment notes, and Firebase config/cache
+website/
+PLAY_STORE_DEPLOYMENT_GUIDE.md
+firebase.json
+.firebaserc
+.firebase/
