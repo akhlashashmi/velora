@@ -2,7 +2,7 @@ name: velora
 description: "Velora - Your AI Voice Companion powered by Gemini Live"
 publish_to: 'none'
 
-version: 0.9.0+1
+version: 0.9.1+2
 
 environment:
   sdk: ^3.12.2
@@ -27,7 +27,9 @@ dependencies:
   path_provider: ^2.1.6
   drift: ^2.35.0
   drift_flutter: ^0.3.1
-  sqlite3_flutter_libs: ^0.6.0+eol
+  # 3.7 adds per-platform hook sources, allowing Android to use the
+  # Maven-packaged SQLite library while other targets keep bundled SQLite.
+  sqlite3: ^3.7.0
 
 dev_dependencies:
   flutter_test:
@@ -38,6 +40,13 @@ dev_dependencies:
   riverpod_generator: ^4.0.9
   flutter_launcher_icons: ^0.14.3
   drift_dev: ^2.35.0
+
+hooks:
+  user_defines:
+    sqlite3:
+      source:
+        android: system
+        default: sqlite3
 
 flutter:
   uses-material-design: true
