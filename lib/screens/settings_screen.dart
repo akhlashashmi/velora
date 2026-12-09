@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../agent/agent_providers.dart';
 import '../providers/history_provider.dart';
 import '../providers/session_provider.dart';
 import '../providers/settings_provider.dart';
@@ -22,6 +23,9 @@ class SettingsScreen extends ConsumerWidget {
     final model = ref.watch(selectedModelProvider);
     final persona = ref.watch(selectedPersonaProvider);
     final language = ref.watch(languageProvider);
+    final agentEnabled = ref.watch(agentToolsEnabledProvider);
+    final reminderCount =
+        ref.watch(remindersStreamProvider).value?.length ?? 0;
     final allowInterrupt = ref.watch(
       sessionProvider.select((state) => state.allowInterrupt),
     );
@@ -116,6 +120,24 @@ class SettingsScreen extends ConsumerWidget {
               ),
               SettingsTile(
                 grouped: true,
+                icon: Icons.smart_toy_outlined,
+                title: 'Agent tools & permissions',
+                subtitle: agentEnabled
+                    ? 'Alarms & reminders enabled'
+                    : 'Tools disabled',
+                onTap: () => context.push('/settings/tools'),
+              ),
+              SettingsTile(
+                grouped: true,
+                icon: Icons.notifications_active_outlined,
+                title: 'Reminders',
+                subtitle: reminderCount == 1
+                    ? '1 saved reminder'
+                    : '$reminderCount saved reminders',
+                onTap: () => context.push('/reminders'),
+              ),
+              SettingsTile(
+                grouped: true,
                 icon: Icons.history_rounded,
                 title: 'Conversation history',
                 subtitle: conversationCount.when(
@@ -178,7 +200,7 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => showLicensePage(
                   context: context,
                   applicationName: 'Velora AI',
-                  applicationVersion: 'v0.9',
+                  applicationVersion: 'v0.9.1',
                   applicationLegalese: 'Powered by Google Gemini Live API',
                 ),
               ),
@@ -187,7 +209,7 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 20),
           Center(
             child: Text(
-              'Velora AI · v0.9 · Powered by Google Gemini',
+              'Velora AI · v0.9.1 · Powered by Google Gemini',
               style: PageColors.of(context).caption,
             ),
           ),

@@ -59,7 +59,27 @@ class ConversationMessages extends Table {
   DateTimeColumn get timestamp => dateTime()();
 }
 
-@DriftDatabase(tables: [Conversations, ConversationMessages])
+enum ReminderStatus { scheduled, pendingPermission, completed }
+
+enum ReminderRepeatRule { none, daily, weekly }
+
+/// Persistent on-device reminder backed by Android's exact AlarmManager.
+@DataClassName('Reminder')
+class Reminders extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text()();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  DateTimeColumn get triggerAt => dateTime()();
+  IntColumn get repeatRule =>
+      intEnum<ReminderRepeatRule>().withDefault(const Constant(0))();
+  IntColumn get status =>
+      intEnum<ReminderStatus>().withDefault(const Constant(0))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+  IntColumn get conversationId => integer().nullable()();
+}
+
+@DriftDatabase(tables: [Conversations, ConversationMessages, Reminders])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
@@ -67,7 +87,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration {
@@ -78,6 +98,9 @@ class AppDatabase extends _$AppDatabase {
       onUpgrade: (m, from, to) async {
         if (from < 2) {
           await m.addColumn(conversations, conversations.personaSnapshot);
+        }
+        if (from < 3) {
+          await m.createTable(reminders);
         }
       },
       beforeOpen: (details) async {

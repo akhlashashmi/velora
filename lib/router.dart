@@ -14,8 +14,10 @@ import 'screens/persona_selection_screen.dart';
 import 'screens/create_persona_screen.dart';
 import 'screens/logs_screen.dart';
 import 'screens/digital_assistant_screen.dart';
+import 'screens/agent_tools_screen.dart';
 import 'screens/conversation_history_screen.dart';
 import 'screens/conversation_detail_screen.dart';
+import 'screens/reminders_screen.dart';
 import 'models/persona.dart';
 
 final goRouterProvider = Provider<GoRouter>((ref) {
@@ -45,6 +47,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/home',
         builder: (context, state) => const HomeScreen(),
+      ),
+      GoRoute(
+        path: '/reminders',
+        builder: (context, state) => const RemindersScreen(),
       ),
       GoRoute(
         path: '/settings',
@@ -187,6 +193,22 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => CustomTransitionPage(
               key: state.pageKey,
               child: const DigitalAssistantScreen(),
+              transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                return SlideTransition(
+                  position: animation.drive(Tween(
+                    begin: const Offset(1, 0),
+                    end: Offset.zero,
+                  ).chain(CurveTween(curve: Curves.ease))),
+                  child: child,
+                );
+              },
+            ),
+          ),
+          GoRoute(
+            path: 'tools',
+            pageBuilder: (context, state) => CustomTransitionPage(
+              key: state.pageKey,
+              child: const AgentToolsScreen(),
               transitionsBuilder: (context, animation, secondaryAnimation, child) {
                 return SlideTransition(
                   position: animation.drive(Tween(

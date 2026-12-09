@@ -114,6 +114,14 @@ class HomeScreen extends ConsumerWidget {
                   // Hero Conversation Canvas
                   Expanded(child: _ConversationCanvas(session: session)),
 
+                  if (session.agentActions.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    _AgentActivityStrip(
+                      action: session.agentActions.last,
+                      isDark: isDark,
+                    ),
+                  ],
+
                   const SizedBox(height: 6),
 
                   // Bottom Controls
@@ -1614,6 +1622,12 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
                 label: 'Personas',
                 onTap: () => navigate('/settings/personas'),
               ),
+              _DrawerAction(
+                key: const ValueKey('drawer-reminders'),
+                icon: Icons.notifications_active_outlined,
+                label: 'Reminders',
+                onTap: () => navigate('/reminders'),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 22, 12, 10),
                 child: Text(
@@ -1841,6 +1855,107 @@ class _DrawerConversationsShimmer extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _AgentActivityStrip extends ConsumerWidget {
+  const _AgentActivityStrip({
+    required this.action,
+    required this.isDark,
+  });
+
+  final AgentActionRecord action;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bg = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final border = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
+    final textPrimary = isDark ? Colors.white : AppColors.lightTextPrimary;
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : AppColors.lightTextSecondary;
+
+    final Widget leading = switch (action.status) {
+      AgentActionStatus.running => const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      AgentActionStatus.succeeded => const Icon(
+          Icons.check_circle_rounded,
+          size: 18,
+          color: AppColors.success,
+        ),
+      AgentActionStatus.permissionRequired => const Icon(
+          Icons.lock_clock_rounded,
+          size: 18,
+          color: AppColors.primary,
+        ),
+      AgentActionStatus.failed => const Icon(
+          Icons.error_outline_rounded,
+          size: 18,
+          color: AppColors.error,
+        ),
+      AgentActionStatus.cancelled => Icon(
+          Icons.cancel_outlined,
+          size: 18,
+          color: textSecondary,
+        ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          leading,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  action.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary,
+                  ),
+                ),
+                Text(
+                  action.summary,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    color: textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (action.status == AgentActionStatus.permissionRequired &&
+              action.requiredActionType != null)
+            TextButton(
+              onPressed: () => ref
+                  .read(sessionProvider.notifier)
+                  .resolveAgentPermissionAction(action.requiredActionType!),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                foregroundColor: AppColors.primary,
+              ),
+              child: Text(action.requiredActionLabel ?? 'Allow'),
+            ),
+        ],
+      ),
     );
   }
 }

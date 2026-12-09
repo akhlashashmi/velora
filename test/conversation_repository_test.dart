@@ -79,7 +79,13 @@ void main() {
           final version = await legacy
               .customSelect('PRAGMA user_version')
               .getSingle();
-          expect(version.read<int>('user_version'), 2);
+          expect(version.read<int>('user_version'), 3);
+          final remindersTable = await legacy
+              .customSelect(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='reminders'",
+              )
+              .getSingleOrNull();
+          expect(remindersTable, isNotNull);
           await migrated.deleteConversation(7);
           expect(await migrated.messagesFor(7), isEmpty);
         } finally {

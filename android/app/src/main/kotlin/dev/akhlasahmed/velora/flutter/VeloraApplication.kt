@@ -36,6 +36,7 @@ class VeloraApplication : Application() {
             Log.d("VeloraAssistant", "Creating shared FlutterEngine")
             val engine = FlutterEngine(appContext)
             AssistantCoordinator.attachEngine(appContext, engine)
+            NativeToolChannel.attachEngine(appContext, engine)
             if (!engine.dartExecutor.isExecutingDart) {
                 engine.dartExecutor.executeDartEntrypoint(
                     DartExecutor.DartEntrypoint.createDefault()

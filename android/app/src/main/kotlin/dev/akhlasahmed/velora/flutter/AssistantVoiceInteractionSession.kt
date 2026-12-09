@@ -443,6 +443,7 @@ class AssistantVoiceInteractionSession(private val ctx: Context) : VoiceInteract
             actionButton?.setOnClickListener {
                 val route = when (state.actionType) {
                     "apiKey" -> "/settings/api-key"
+                    "exactAlarmPermission" -> "/settings/tools"
                     "micPermission", "notifications", "assistantSettings" -> "/settings/assistant"
                     else -> "/settings"
                 }

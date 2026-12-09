@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../agent/agent_providers.dart';
 import '../providers/settings_provider.dart';
 import '../services/assistant_service.dart';
 import '../theme/app_colors.dart';
@@ -67,6 +68,12 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
   Future<void> _requestMicrophone() async {
     await AssistantService.requestMicrophonePermission();
     await _refresh();
+  }
+
+  Future<void> _requestExactAlarms() async {
+    await ref.read(permissionCoordinatorProvider).requestExactAlarmPermission();
+    await ref.read(reminderRepositoryProvider).activatePendingPermissionReminders();
+    ref.invalidate(toolPermissionStatusProvider);
   }
 
   Future<void> _requestNotifications() async {
@@ -197,6 +204,34 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
                     pendingLabel: 'Enable',
                   ),
                   onTap: _requestNotifications,
+                ),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 14,
+                  endIndent: 14,
+                  color: colors.border,
+                ),
+                Builder(
+                  builder: (context) {
+                    final exactGranted =
+                        ref.watch(toolPermissionStatusProvider).value?.exactAlarmsGranted ??
+                        false;
+                    return SettingsTile(
+                      grouped: true,
+                      icon: Icons.alarm_on_rounded,
+                      title: 'Alarms & reminders',
+                      subtitle: exactGranted
+                          ? 'Exact scheduling allowed for voice reminders'
+                          : 'Required on Android 14+ for timely reminders',
+                      trailing: _StatusBadge(
+                        ok: exactGranted,
+                        okLabel: 'Allowed',
+                        pendingLabel: 'Allow',
+                      ),
+                      onTap: _requestExactAlarms,
+                    );
+                  },
                 ),
                 Divider(
                   height: 1,

@@ -100,6 +100,8 @@ object AssistantCoordinator {
         activityRef = WeakReference(activity)
     }
 
+    fun currentActivity(): Activity? = activityRef?.get()
+
     fun unregisterActivity(activity: MainActivity) {
         if (activityRef?.get() === activity) {
             activityRef = null
