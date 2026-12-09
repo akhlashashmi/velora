@@ -10,7 +10,12 @@ class PersonaBuilder {
   PersonaBuilder._();
 
   static String buildSystemInstruction(
-      VoiceProfile profile, Persona persona, String language) {
+    VoiceProfile profile,
+    Persona persona,
+    String language, {
+    bool toolsEnabled = false,
+    DateTime? now,
+  }) {
     developer.log(
       'Building isolated system instruction for voice "${profile.name}", persona "${persona.name}" (${persona.id}), language "$language"',
       name: _logName,
@@ -33,11 +38,53 @@ INTERRUPTION & NATURAL TURN-TAKING DIRECTIVE:
 - Never react to or echo your own voice, phone loudspeaker feedback, or background sounds. Only respond to genuine user questions.
 ''';
 
+    final base = _buildPersonaBody(
+      profile: profile,
+      persona: persona,
+      genderNoun: genderNoun,
+      pronounSubject: pronounSubject,
+      pronounObject: pronounObject,
+      lengthInstruction: lengthInstruction,
+      interruptionInstruction: interruptionInstruction,
+      languageInstruction: languageInstruction,
+    );
+    if (!toolsEnabled) return base;
+    return '$base\n${_buildAgentToolDirective(now ?? DateTime.now())}';
+  }
+
+  static String _buildAgentToolDirective(DateTime now) {
+    final local = now.toLocal();
+    final offset = local.timeZoneOffset;
+    final sign = offset.isNegative ? '-' : '+';
+    final absMin = offset.inMinutes.abs();
+    final offStr =
+        '$sign${(absMin ~/ 60).toString().padLeft(2, '0')}:${(absMin % 60).toString().padLeft(2, '0')}';
+    return '''
+AGENT TOOLS & DEVICE ACTIONS (IMPORTANT):
+- Current local device time: ${local.toIso8601String()} (${local.timeZoneName}, UTC$offStr).
+- You have real tools declared in your session (e.g. get_current_datetime, set_system_alarm, open_system_alarms, create_reminder, list_reminders, update_reminder, complete_reminder, delete_reminder).
+- Always call get_current_datetime before calculating relative times ("tomorrow morning", "in 30 minutes", "next Monday") if time has elapsed during the call.
+- For wake-up / clock alarms, use set_system_alarm (which hands off to the device's system Clock app). Never claim an alarm or reminder is set until the tool response explicitly returns ok=true.
+- If a tool returns a permission error (such as EXACT_ALARM_PERMISSION_REQUIRED or NOTIFICATION_PERMISSION_REQUIRED), clearly tell the user what permission to tap so Velora can activate the reminder, and never fabricate success.
+''';
+  }
+
+  static String _buildPersonaBody({
+    required VoiceProfile profile,
+    required Persona persona,
+    required String genderNoun,
+    required String pronounSubject,
+    required String pronounObject,
+    required String lengthInstruction,
+    required String interruptionInstruction,
+    required String languageInstruction,
+  }) {
     final isKindergarten = persona.id == 'kindergarten_teacher';
     final isPrimary = persona.id == 'primary_teacher';
     final isTeacher = isKindergarten || isPrimary;
     final isPsychologist = persona.id == 'psychologist';
     final isInterviewer = persona.id == 'interviewer';
+    final isMale = profile.gender == VoiceGender.male;
 
     if (isTeacher) {
       final teacherName = isMale ? 'Mr. Oliver' : 'Miss Sparkle';

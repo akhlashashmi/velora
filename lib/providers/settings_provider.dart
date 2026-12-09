@@ -208,6 +208,24 @@ class SettingsNotifier extends Notifier<AppSettings> {
     if (!ref.mounted) return;
     state = state.copyWith(hasSeenOnboarding: false);
   }
+
+  Future<void> setAgentToolsEnabled(bool enabled) async {
+    await ref.read(settingsServiceProvider).saveAgentToolsEnabled(enabled);
+    if (!ref.mounted) return;
+    state = state.copyWith(agentToolsEnabled: enabled);
+  }
+
+  Future<void> setToolEnabled(String toolId, bool enabled) async {
+    final updated = List<String>.from(state.disabledToolIds);
+    if (enabled) {
+      updated.remove(toolId);
+    } else if (!updated.contains(toolId)) {
+      updated.add(toolId);
+    }
+    await ref.read(settingsServiceProvider).saveDisabledToolIds(updated);
+    if (!ref.mounted) return;
+    state = state.copyWith(disabledToolIds: updated);
+  }
 }
 
 // Convenience derived providers.
@@ -234,6 +252,16 @@ final languageProvider = Provider<String>((ref) {
 
 final hasSeenOnboardingProvider = Provider<bool>((ref) {
   return ref.watch(settingsProvider).hasSeenOnboarding;
+});
+
+final agentToolsEnabledProvider = Provider<bool>((ref) {
+  return ref.watch(settingsProvider.select((s) => s.agentToolsEnabled));
+});
+
+final disabledToolIdsProvider = Provider<Set<String>>((ref) {
+  return ref.watch(
+    settingsProvider.select((s) => s.disabledToolIds.toSet()),
+  );
 });
 
 final selectedPersonaProvider = Provider<Persona>((ref) {

@@ -7,6 +7,7 @@ import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/status.dart' as ws_status;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../agent/core/agent_orchestrator.dart';
 import 'app_logger.dart';
 
 enum LiveCallState {
@@ -45,6 +46,7 @@ class GeminiLiveService {
   final String voiceName;
   final String systemPrompt;
   final String? thinkingLevel;
+  final List<Map<String, dynamic>> functionDeclarations;
   final Iterable<TranscriptEvent> Function()? conversationHistory;
   final WebSocketChannel Function(Uri) _connectSocket;
 
@@ -73,6 +75,12 @@ class GeminiLiveService {
       StreamController<void>.broadcast();
   final StreamController<TranscriptEvent> _transcriptController =
       StreamController<TranscriptEvent>.broadcast();
+  final StreamController<List<LiveToolCall>> _toolCallController =
+      StreamController<List<LiveToolCall>>.broadcast();
+  final StreamController<List<String>> _toolCancellationController =
+      StreamController<List<String>>.broadcast();
+  final StreamController<String> _interactionStatusController =
+      StreamController<String>.broadcast();
 
   LiveCallState _currentState = LiveCallState.disconnected;
   bool _isSetupComplete = false;
@@ -97,6 +105,11 @@ class GeminiLiveService {
   Stream<void> get onTurnComplete => _turnCompleteController.stream;
   Stream<void> get onSetupComplete => _setupCompleteController.stream;
   Stream<TranscriptEvent> get transcripts => _transcriptController.stream;
+  Stream<List<LiveToolCall>> get toolCalls => _toolCallController.stream;
+  Stream<List<String>> get toolCallCancellations =>
+      _toolCancellationController.stream;
+  Stream<String> get interactionStatusStream =>
+      _interactionStatusController.stream;
 
   LiveCallState get currentState => _currentState;
   bool get isSetupComplete => _isSetupComplete;
@@ -110,6 +123,7 @@ class GeminiLiveService {
     this.voiceName = 'Ursa',
     this.systemPrompt = defaultSystemPrompt,
     this.thinkingLevel,
+    this.functionDeclarations = const [],
     this.conversationHistory,
     this.enableTranscription = true,
     this.silenceDurationMs = 650,
@@ -373,6 +387,10 @@ class GeminiLiveService {
           <String, dynamic>{'text': systemPrompt},
         ],
       },
+      if (functionDeclarations.isNotEmpty)
+        'tools': <Map<String, dynamic>>[
+          <String, dynamic>{'functionDeclarations': functionDeclarations},
+        ],
       'realtimeInputConfig': <String, dynamic>{
         'automaticActivityDetection': <String, dynamic>{
           'disabled': false,
@@ -481,6 +499,20 @@ class GeminiLiveService {
     });
   }
 
+  /// Sends function responses back to Gemini Live inside a `toolResponse` frame.
+  bool sendToolResponses(List<Map<String, dynamic>> functionResponses) {
+    if (!_isSetupComplete || functionResponses.isEmpty) return false;
+    AppLogger.log(
+      'GeminiLive',
+      'Sending toolResponse (${functionResponses.length} item(s))',
+    );
+    return _sendJson(<String, dynamic>{
+      'toolResponse': <String, dynamic>{
+        'functionResponses': functionResponses,
+      },
+    });
+  }
+
   void _onMessage(int gen, dynamic event) {
     if (gen != _generation) return;
 
@@ -535,11 +567,45 @@ class GeminiLiveService {
     final dynamic goAway = json['goAway'];
     if (goAway is Map) _onGoAway(gen, goAway);
 
-    if (json['toolCall'] != null) {
-      AppLogger.log(
-        'GeminiLive',
-        'Ignoring toolCall (no tools declared in setup).',
-      );
+    final dynamic interactionStatus = json['interactionStatus'];
+    if (interactionStatus is String && interactionStatus.isNotEmpty) {
+      _interactionStatusController.add(interactionStatus);
+    }
+
+    final dynamic toolCall = json['toolCall'];
+    if (toolCall is Map) {
+      final rawCalls = toolCall['functionCalls'];
+      if (rawCalls is List && rawCalls.isNotEmpty) {
+        final calls = <LiveToolCall>[
+          for (final item in rawCalls)
+            if (item is Map) LiveToolCall.fromJson(item),
+        ];
+        if (calls.isNotEmpty && !_toolCallController.isClosed) {
+          AppLogger.log(
+            'GeminiLive',
+            'Received ${calls.length} toolCall(s): ${calls.map((c) => c.name).join(", ")}',
+          );
+          _toolCallController.add(calls);
+        }
+      }
+    }
+
+    final dynamic cancellation = json['toolCallCancellation'];
+    if (cancellation is Map) {
+      final rawIds = cancellation['ids'];
+      if (rawIds is List && rawIds.isNotEmpty) {
+        final ids = [
+          for (final id in rawIds)
+            if (id is String && id.isNotEmpty) id,
+        ];
+        if (ids.isNotEmpty && !_toolCancellationController.isClosed) {
+          AppLogger.log(
+            'GeminiLive',
+            'Received toolCallCancellation for ids=${ids.join(", ")}',
+          );
+          _toolCancellationController.add(ids);
+        }
+      }
     }
   }
 
@@ -706,5 +772,8 @@ class GeminiLiveService {
     _turnCompleteController.close();
     _setupCompleteController.close();
     _transcriptController.close();
+    _toolCallController.close();
+    _toolCancellationController.close();
+    _interactionStatusController.close();
   }
 }

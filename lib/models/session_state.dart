@@ -1,5 +1,8 @@
+import '../agent/core/agent_orchestrator.dart';
 import '../services/gemini_live_service.dart';
 
+export '../agent/core/agent_orchestrator.dart'
+    show AgentActionRecord, AgentActionStatus;
 export '../services/gemini_live_service.dart'
     show LiveCallState, TranscriptEvent;
 
@@ -32,6 +35,7 @@ enum SessionPhase {
 class SessionState {
   final LiveCallState callState;
   final bool isPlaying;
+  final bool isThinking;
   final bool muted;
   final bool allowInterrupt;
   final String userCaption;
@@ -39,6 +43,7 @@ class SessionState {
   final String? error;
   final String? notice;
   final List<TranscriptEntry> transcripts;
+  final List<AgentActionRecord> agentActions;
   final int audioBytesSent;
   final int audioBytesReceived;
   final DateTime? startedAt;
@@ -47,6 +52,7 @@ class SessionState {
   const SessionState({
     this.callState = LiveCallState.disconnected,
     this.isPlaying = false,
+    this.isThinking = false,
     this.muted = false,
     this.allowInterrupt = true,
     this.userCaption = '',
@@ -54,6 +60,7 @@ class SessionState {
     this.error,
     this.notice,
     this.transcripts = const [],
+    this.agentActions = const [],
     this.audioBytesSent = 0,
     this.audioBytesReceived = 0,
     this.startedAt,
@@ -78,7 +85,8 @@ class SessionState {
       case LiveCallState.connected:
         return SessionPhase.connecting;
       case LiveCallState.listening:
-        return isPlaying ? SessionPhase.speaking : SessionPhase.listening;
+        if (isPlaying) return SessionPhase.speaking;
+        return isThinking ? SessionPhase.thinking : SessionPhase.listening;
       case LiveCallState.speaking:
         return SessionPhase.speaking;
       case LiveCallState.error:
@@ -89,6 +97,7 @@ class SessionState {
   SessionState copyWith({
     LiveCallState? callState,
     bool? isPlaying,
+    bool? isThinking,
     bool? muted,
     bool? allowInterrupt,
     String? userCaption,
@@ -96,6 +105,7 @@ class SessionState {
     String? error,
     String? notice,
     List<TranscriptEntry>? transcripts,
+    List<AgentActionRecord>? agentActions,
     int? audioBytesSent,
     int? audioBytesReceived,
     DateTime? startedAt,
@@ -107,6 +117,7 @@ class SessionState {
     return SessionState(
       callState: callState ?? this.callState,
       isPlaying: isPlaying ?? this.isPlaying,
+      isThinking: isThinking ?? this.isThinking,
       muted: muted ?? this.muted,
       allowInterrupt: allowInterrupt ?? this.allowInterrupt,
       userCaption: userCaption ?? this.userCaption,
@@ -114,6 +125,7 @@ class SessionState {
       error: clearError ? null : (error ?? this.error),
       notice: clearNotice ? null : (notice ?? this.notice),
       transcripts: transcripts ?? this.transcripts,
+      agentActions: agentActions ?? this.agentActions,
       audioBytesSent: audioBytesSent ?? this.audioBytesSent,
       audioBytesReceived: audioBytesReceived ?? this.audioBytesReceived,
       startedAt: startedAt ?? this.startedAt,

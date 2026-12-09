@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../agent/agent_providers.dart';
+import '../agent/core/agent_orchestrator.dart';
 import '../data/conversation_repository.dart';
 import '../data/database.dart';
 import '../models/persona.dart';
@@ -69,6 +71,8 @@ class ConversationUnavailable implements Exception {
 class SessionNotifier extends Notifier<SessionState> {
   late final AudioService _audio;
   GeminiLiveService? _gemini;
+  AgentOrchestrator? _orchestrator;
+  bool _serverThinking = false;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final List<String> _pendingTexts = [];
   bool _startingCall = false;
@@ -187,16 +191,22 @@ class SessionNotifier extends Notifier<SessionState> {
     _subscriptions.add(gemini.audioOutput.listen(_audio.playPcmChunk));
 
     _subscriptions.add(
-      gemini.onSetupComplete.listen((_) => _flushPendingTexts()),
+      gemini.onSetupComplete.listen((_) {
+        _flushPendingTexts();
+        _orchestrator?.flushPendingResponses();
+      }),
     );
 
     _subscriptions.add(
       gemini.onInterrupted.listen((_) {
         unawaited(_audio.clearBuffer());
+        _orchestrator?.cancelAllInFlight();
+        _serverThinking = false;
         _newTurnPending = true;
         unawaited(HapticFeedback.lightImpact());
         state = state.copyWith(
           isPlaying: false,
+          isThinking: false,
           callState: LiveCallState.listening,
         );
         _pushNativeAssistantState();
@@ -206,8 +216,58 @@ class SessionNotifier extends Notifier<SessionState> {
     _subscriptions.add(
       gemini.onTurnComplete.listen((_) {
         _newTurnPending = true;
+        _serverThinking = false;
+        _orchestrator?.resetTurnBudget();
+        state = state.copyWith(
+          isThinking: _orchestrator?.hasInFlightTools ?? false,
+        );
       }),
     );
+
+    _subscriptions.add(
+      gemini.toolCalls.listen((calls) {
+        unawaited(_orchestrator?.handleToolCalls(calls));
+      }),
+    );
+
+    _subscriptions.add(
+      gemini.toolCallCancellations.listen((ids) {
+        _orchestrator?.cancelCalls(ids);
+      }),
+    );
+
+    _subscriptions.add(
+      gemini.interactionStatusStream.listen((status) {
+        _serverThinking = status == 'IN_PROGRESS';
+        state = state.copyWith(
+          isThinking: _serverThinking || (_orchestrator?.hasInFlightTools ?? false),
+        );
+      }),
+    );
+
+    if (_orchestrator != null) {
+      final orch = _orchestrator!;
+      _subscriptions.add(
+        orch.actionsStream.listen((actions) {
+          if (!ref.mounted) return;
+          final latestPerm = actions
+              .where((a) => a.status == AgentActionStatus.permissionRequired)
+              .lastOrNull;
+          if (latestPerm != null) {
+            _assistantActionLabel = latestPerm.requiredActionLabel;
+            _assistantActionType = latestPerm.requiredActionType;
+          }
+          state = state.copyWith(agentActions: actions);
+          _pushNativeAssistantState();
+        }),
+      );
+      _subscriptions.add(
+        orch.thinkingStream.listen((toolsRunning) {
+          if (!ref.mounted) return;
+          state = state.copyWith(isThinking: _serverThinking || toolsRunning);
+        }),
+      );
+    }
 
     _subscriptions.add(gemini.transcripts.listen(_onTranscript));
   }
@@ -667,10 +727,19 @@ class SessionNotifier extends Notifier<SessionState> {
     required bool headlessCheck,
     String? invocationId,
   }) async {
+    final agentEnabled = ref.read(agentToolsEnabledProvider);
+    final disabledToolIds = ref.read(disabledToolIdsProvider);
+    final registry = ref.read(toolRegistryProvider);
+    final declarations = registry.buildFunctionDeclarations(
+      agentEnabled: agentEnabled,
+      disabledToolIds: disabledToolIds,
+    );
+
     final systemPrompt = PersonaBuilder.buildSystemInstruction(
       voice,
       persona,
       language,
+      toolsEnabled: declarations.isNotEmpty,
     );
 
     final startedAt = DateTime.now();
@@ -748,6 +817,7 @@ class SessionNotifier extends Notifier<SessionState> {
         modelId: selectedModel.apiModelId,
         voiceName: effectiveVoiceName,
         systemPrompt: systemPrompt,
+        functionDeclarations: declarations,
         conversationHistory: () => state.transcripts.map(
           (entry) => TranscriptEvent(
             isUser: entry.speaker == Speaker.user,
@@ -755,6 +825,14 @@ class SessionNotifier extends Notifier<SessionState> {
           ),
         ),
         connectSocket: ref.read(geminiLiveSocketConnectorProvider),
+      );
+      _orchestrator?.dispose();
+      _orchestrator = AgentOrchestrator(
+        registry: registry,
+        permissionCoordinator: ref.read(permissionCoordinatorProvider),
+        sendResponses: gemini.sendToolResponses,
+        conversationId: _conversationId,
+        personaId: persona.id,
       );
       _gemini?.dispose();
       _gemini = gemini;
@@ -838,7 +916,11 @@ class SessionNotifier extends Notifier<SessionState> {
     _pendingTexts.clear();
     try {
       await _audio.stopRecording();
+      _orchestrator?.cancelAllInFlight();
       await _gemini?.disconnect();
+      _orchestrator?.dispose();
+      _orchestrator = null;
+      _serverThinking = false;
       await _audio.clearBuffer();
       await _historyStart;
       _finalizeStoredConversation();
@@ -846,6 +928,7 @@ class SessionNotifier extends Notifier<SessionState> {
       if (!preserveError || state.callState != LiveCallState.error) {
         state = state.copyWith(
           callState: LiveCallState.disconnected,
+          isThinking: false,
           userCaption: '',
           modelCaption: '',
           clearError: true,
@@ -906,6 +989,20 @@ class SessionNotifier extends Notifier<SessionState> {
     }
   }
 
+  /// Opens the requested OS permission flow and activates pending reminders.
+  Future<bool> resolveAgentPermissionAction(String actionType) async {
+    final perms = ref.read(permissionCoordinatorProvider);
+    var granted = false;
+    if (actionType == 'exactAlarmPermission') {
+      granted = await perms.requestExactAlarmPermission();
+    } else if (actionType == 'notificationPermission') {
+      granted = await perms.requestNotificationPermission();
+    }
+    await ref.read(reminderRepositoryProvider).activatePendingPermissionReminders();
+    ref.invalidate(toolPermissionStatusProvider);
+    return granted;
+  }
+
   Future<void> clearChat() async {
     final restartCall = state.isSessionActive;
     if (restartCall) await endCall();
@@ -913,6 +1010,8 @@ class SessionNotifier extends Notifier<SessionState> {
     _releaseStoredConversation();
     state = state.copyWith(
       transcripts: const [],
+      agentActions: const [],
+      isThinking: false,
       userCaption: '',
       modelCaption: '',
       clearConversationId: true,
@@ -1043,6 +1142,8 @@ class SessionNotifier extends Notifier<SessionState> {
     _subscriptions.clear();
     _audio.isPlaying.removeListener(_onPlayingChanged);
     _audio.audioLevel.removeListener(_onAudioLevelChanged);
+    _orchestrator?.dispose();
+    _orchestrator = null;
     _gemini?.dispose();
     _gemini = null;
   }

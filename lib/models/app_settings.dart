@@ -19,6 +19,12 @@ class AppSettings {
   /// never see an onboarding flash on startup.
   final bool hasSeenOnboarding;
 
+  /// Enables agentic tool calling during live voice & text sessions.
+  final bool agentToolsEnabled;
+
+  /// Specific tool IDs disabled by the user.
+  final List<String> disabledToolIds;
+
   const AppSettings({
     this.apiKey,
     this.selectedVoiceId = 'ursa',
@@ -29,6 +35,8 @@ class AppSettings {
     this.customPersonas = const [],
     this.conversationPersona,
     this.hasSeenOnboarding = true,
+    this.agentToolsEnabled = true,
+    this.disabledToolIds = const [],
   });
 
   AppSettings copyWith({
@@ -42,6 +50,8 @@ class AppSettings {
     Persona? conversationPersona,
     bool clearConversationPersona = false,
     bool? hasSeenOnboarding,
+    bool? agentToolsEnabled,
+    List<String>? disabledToolIds,
   }) {
     return AppSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -55,6 +65,8 @@ class AppSettings {
           ? null
           : conversationPersona ?? this.conversationPersona,
       hasSeenOnboarding: hasSeenOnboarding ?? this.hasSeenOnboarding,
+      agentToolsEnabled: agentToolsEnabled ?? this.agentToolsEnabled,
+      disabledToolIds: disabledToolIds ?? this.disabledToolIds,
     );
   }
 

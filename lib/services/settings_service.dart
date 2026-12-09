@@ -17,6 +17,8 @@ class SettingsService {
   static const _selectedPersonaKey = 'selected_persona_id';
   static const _customPersonasKey = 'custom_personas';
   static const _onboardingSeenKey = 'onboarding_seen';
+  static const _agentToolsEnabledKey = 'agent_tools_enabled';
+  static const _disabledToolIdsKey = 'disabled_tool_ids';
 
   final FlutterSecureStorage _secureStorage;
 
@@ -55,6 +57,9 @@ class SettingsService {
     }
 
     final hasSeenOnboarding = prefs.getBool(_onboardingSeenKey) ?? false;
+    final agentToolsEnabled = prefs.getBool(_agentToolsEnabledKey) ?? true;
+    final disabledToolIds =
+        prefs.getStringList(_disabledToolIdsKey) ?? const <String>[];
 
     final hasKey = apiKey != null && apiKey.trim().isNotEmpty;
     developer.log(
@@ -71,6 +76,8 @@ class SettingsService {
       selectedPersonaId: selectedPersonaId,
       customPersonas: customPersonas,
       hasSeenOnboarding: hasSeenOnboarding,
+      agentToolsEnabled: agentToolsEnabled,
+      disabledToolIds: disabledToolIds,
     );
   }
 
@@ -201,6 +208,16 @@ class SettingsService {
     );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_onboardingSeenKey, seen);
+  }
+
+  Future<void> saveAgentToolsEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_agentToolsEnabledKey, enabled);
+  }
+
+  Future<void> saveDisabledToolIds(List<String> ids) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_disabledToolIdsKey, ids);
   }
 
   Future<void> saveModelId(String modelId) async {
