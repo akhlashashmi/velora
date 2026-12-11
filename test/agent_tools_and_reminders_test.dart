@@ -9,10 +9,14 @@ import 'package:velora/agent/core/agent_tool.dart';
 import 'package:velora/agent/core/permission_coordinator.dart';
 import 'package:velora/agent/core/tool_registry.dart';
 import 'package:velora/agent/tools/datetime_tool.dart';
+import 'package:velora/agent/tools/end_conversation_tool.dart';
+import 'package:velora/agent/tools/web_search_tool.dart';
 import 'package:velora/agent/tools/reminder_tools.dart';
 import 'package:velora/agent/tools/system_alarm_tool.dart';
+import 'package:velora/data/conversation_repository.dart';
 import 'package:velora/data/database.dart';
 import 'package:velora/data/reminder_repository.dart';
+import 'package:velora/models/session_state.dart';
 import 'package:velora/services/gemini_live_service.dart';
 
 class _TestNativeToolBridge implements NativeToolBridge {
@@ -114,8 +118,60 @@ class _TestNativeToolBridge implements NativeToolBridge {
     cancelledReminderIds.add(reminderId);
   }
 
+  final List<Map<String, dynamic>> pendingNativeEvents = [];
+
+  @override
+  Future<bool> openAppSettings() async => true;
+
+  @override
+  Future<bool> sendTestNotification() async => true;
+
+  @override
+  Future<bool> scheduleTestReminder({int delaySeconds = 10}) async => true;
+
   @override
   Future<void> syncScheduledReminders(List<Map<String, dynamic>> reminders) async {}
+
+  @override
+  Future<List<Map<String, dynamic>>> drainPendingReminderEvents() async {
+    final copy = List<Map<String, dynamic>>.from(pendingNativeEvents);
+    pendingNativeEvents.clear();
+    return copy;
+  }
+
+  @override
+  Future<bool> requestContactsPermission() async => true;
+
+  @override
+  Future<List<Map<String, dynamic>>> searchContacts(
+    String query, {
+    int limit = 5,
+  }) async => const [];
+
+  @override
+  Future<CommunicationLaunchResult> openDialer(String phoneNumber) async =>
+      const CommunicationLaunchResult(ok: true, message: 'Opened dialer');
+
+  @override
+  Future<CommunicationLaunchResult> composeSms({
+    required String phoneNumber,
+    required String message,
+  }) async => const CommunicationLaunchResult(ok: true, message: 'Opened SMS');
+
+  @override
+  Future<CommunicationLaunchResult> composeWhatsApp({
+    required String phoneNumber,
+    required String message,
+  }) async =>
+      const CommunicationLaunchResult(ok: true, message: 'Opened WhatsApp');
+
+  @override
+  Future<CommunicationLaunchResult> composeEmail({
+    required String to,
+    required String subject,
+    required String body,
+  }) async =>
+      const CommunicationLaunchResult(ok: true, message: 'Opened Email');
 }
 
 void main() {
@@ -172,7 +228,7 @@ void main() {
     expect(res.ok, isTrue);
     expect(res.data['launchedClockUi'], isTrue);
     expect(bridge.alarmCalls.single['days'], [2, 4]);
-    expect(bridge.alarmCalls.single['skipUi'], isFalse);
+    expect(bridge.alarmCalls.single['skipUi'], isTrue);
 
     // Locked screen / BAL restriction falls back cleanly to notification confirmation.
     bridge.simulateLockScreenFallback = true;
@@ -305,7 +361,33 @@ void main() {
     expect(await repo.listReminders(includeCompleted: true), isEmpty);
   });
 
-  test('GeminiLiveService serializes NON_BLOCKING tools and relays toolCall/toolResponse over WebSocket', () async {
+  test('ReminderRepository deduplicates identical active reminders on retry', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final bridge = _TestNativeToolBridge();
+    final repo = ReminderRepository(db, bridge, PermissionCoordinator(bridge));
+    final now = DateTime(2026, 12, 9, 10, 0);
+    final trigger = DateTime(2026, 12, 10, 5, 31);
+
+    final first = await repo.createReminder(
+      title: 'Fajr Prayer',
+      triggerAt: trigger,
+      now: now,
+    );
+    final second = await repo.createReminder(
+      title: '  fajr prayer ',
+      triggerAt: trigger.add(const Duration(seconds: 15)),
+      now: now,
+    );
+
+    expect(first.deduplicated, isFalse);
+    expect(second.deduplicated, isTrue);
+    expect(second.reminder.id, first.reminder.id);
+    expect(await repo.listReminders(), hasLength(1));
+  });
+
+  test('GeminiLiveService serializes BLOCKING ReAct tools and relays toolCall/toolResponse over WebSocket', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     final connections = StreamIterator(server.asyncMap(WebSocketTransformer.upgrade));
@@ -337,7 +419,7 @@ void main() {
     final tools = setup['tools'] as List<dynamic>;
     final decls = (tools.single as Map<String, dynamic>)['functionDeclarations'] as List<dynamic>;
     expect(decls.single['name'], 'get_current_datetime');
-    expect(decls.single['behavior'], 'NON_BLOCKING');
+    expect(decls.single['behavior'], 'BLOCKING');
 
     final setupDone = service.onSetupComplete.first;
     socket.add(jsonEncode({'setupComplete': <String, dynamic>{}}));
@@ -373,5 +455,173 @@ void main() {
     }));
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(cancellations.single, ['call-42']);
+  });
+
+  test('reconcileWithNativeStorage drains background fired/snoozed events into Drift', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final bridge = _TestNativeToolBridge();
+    final perms = PermissionCoordinator(bridge);
+    final repo = ReminderRepository(db, bridge, perms);
+    final now = DateTime(2026, 12, 9, 10, 0);
+
+    final created = await repo.createReminder(
+      title: 'Take medicine',
+      triggerAt: now.add(const Duration(minutes: 30)),
+      now: now,
+    );
+    expect(created.scheduledExact, isTrue);
+
+    // Simulate background BroadcastReceiver firing while Flutter was closed.
+    bridge.pendingNativeEvents.add({
+      'id': created.reminder.id,
+      'event': 'fired',
+    });
+
+    await repo.reconcileWithNativeStorage(now: now.add(const Duration(minutes: 35)));
+    final refreshed = await repo.getById(created.reminder.id);
+    expect(refreshed?.status, ReminderStatus.completed);
+  });
+
+  test('create_reminder without triggerAtIso saves a reference-only task without OS alarms', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final bridge = _TestNativeToolBridge()
+      ..notificationsGranted = false
+      ..exactAlarmsGranted = false;
+    final repo = ReminderRepository(db, bridge, PermissionCoordinator(bridge));
+    final outcome = await repo.createReminder(
+      title: 'Buy coffee beans',
+      notes: 'Medium roast',
+      triggerAt: null,
+    );
+
+    expect(outcome.permissionError, isNull);
+    expect(outcome.reminder.isTaskOnly, isTrue);
+    expect(outcome.reminder.hasAlert, isFalse);
+    expect(bridge.scheduledReminderIds, isEmpty);
+  });
+
+test('EndConversationTool auto-runs and dispatches end-call callback', () async {
+    var ended = false;
+    final dispatcher = EndCallDispatcher()
+      ..attach(() async {
+        ended = true;
+      });
+    final tool = EndConversationTool(dispatcher);
+
+    expect(tool.requiresConfirmation, isFalse);
+    final res = await tool.execute(
+      const ToolInvocation(
+        callId: 'end-1',
+        toolName: 'end_conversation',
+        args: {},
+        stepNumber: 1,
+      ),
+      AgentContext(
+        now: DateTime.now,
+        permissionCoordinator: PermissionCoordinator(_TestNativeToolBridge()),
+        cancellationToken: CancellationToken(),
+      ),
+    );
+    expect(res.ok, isTrue);
+    expect(ended, isTrue);
+  });
+
+  test('WebSearchTool merges free public search sources without paid APIs', () async {
+    final tool = WebSearchTool(
+      httpGet: (uri) async {
+        if (uri.host == 'api.duckduckgo.com') {
+          return '{"Heading":"Islamabad","AbstractText":"Islamabad is the capital city of Pakistan.","AbstractSource":"Wikipedia","AbstractURL":"https://en.wikipedia.org/wiki/Islamabad"}';
+        }
+        return null;
+      },
+    );
+
+    expect(tool.requiresConfirmation, isFalse);
+    final res = await tool.execute(
+      const ToolInvocation(
+        callId: 'search-1',
+        toolName: 'web_search',
+        args: {'query': 'Islamabad'},
+        stepNumber: 1,
+      ),
+      AgentContext(
+        now: DateTime.now,
+        permissionCoordinator: PermissionCoordinator(_TestNativeToolBridge()),
+        cancellationToken: CancellationToken(),
+      ),
+    );
+    expect(res.ok, isTrue);
+    expect(res.data['count'], 1);
+  });
+
+  test('WebSearchTool returns SEARCH_UNAVAILABLE when all providers are unreachable', () async {
+    final tool = WebSearchTool(httpGet: (_) async => null);
+    final res = await tool.execute(
+      const ToolInvocation(
+        callId: 'search-offline',
+        toolName: 'web_search',
+        args: {'query': 'latest news'},
+        stepNumber: 1,
+      ),
+      AgentContext(
+        now: DateTime.now,
+        permissionCoordinator: PermissionCoordinator(_TestNativeToolBridge()),
+        cancellationToken: CancellationToken(),
+      ),
+    );
+    expect(res.ok, isFalse);
+    expect(res.errorCode, 'SEARCH_UNAVAILABLE');
+    expect(res.retryable, isTrue);
+  });
+
+  test('ConversationRepository persists and restores tool-calling history per turn', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = ConversationRepository(db);
+    final now = DateTime(2026, 12, 10, 2, 0);
+
+    final convId = await repo.startConversation(
+      startedAt: now,
+      personaId: 'assistant',
+      personaName: 'Personal Assistant',
+      voiceId: 'ursa',
+      voiceName: 'Ursa',
+      language: 'English (US)',
+    );
+
+    final action = AgentActionRecord(
+      callId: 'call-99',
+      toolName: 'create_reminder',
+      displayName: 'Fajr Prayer',
+      status: AgentActionStatus.succeeded,
+      summary: 'Reminder set · 2026-12-10 5:31 AM',
+      timestamp: now,
+    );
+
+    final msgId = await repo.appendMessage(
+      conversationId: convId,
+      speaker: Speaker.assistant,
+      content: '',
+      timestamp: now,
+      sequence: 0,
+      actions: [action],
+    );
+
+    await repo.updateMessageContent(
+      messageId: msgId,
+      content: 'Your Fajr reminder is all set.',
+      actions: [action],
+    );
+
+    final rows = await repo.messagesFor(convId);
+    final entries = toTranscriptEntries(rows);
+    expect(entries, hasLength(1));
+    expect(entries.single.text, 'Your Fajr reminder is all set.');
+    expect(entries.single.actions, hasLength(1));
+    expect(entries.single.actions.single.callId, 'call-99');
+    expect(entries.single.actions.single.summary, 'Reminder set · 2026-12-10 5:31 AM');
   });
 }

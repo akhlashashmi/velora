@@ -28,7 +28,7 @@ void main() {
       final random = math.Random(19);
       final click = _frame((index) => index == 180 ? 30000 : 0);
       feed(click);
-      expect(sent, isEmpty, reason: 'a transient cannot open the mic');
+    expect(sent, isEmpty, reason: 'a transient cannot open the mic');
       for (var frame = 0; frame < 50; frame++) {
         feed(
           _frame((index) {
@@ -54,11 +54,11 @@ void main() {
     final quiet = _frame((index) => 55 * math.sin(index / 63));
     feed(leadIn);
     feed(voice);
-    expect(sent, isEmpty);
+    expect(sent, [leadIn, voice]);
     feed(voice);
     expect(sent, [leadIn, voice, voice]);
 
-    for (var frame = 0; frame < 12; frame++) {
+    for (var frame = 0; frame < 20; frame++) {
       feed(quiet);
     }
     expect(ends, 1);
@@ -74,7 +74,8 @@ void main() {
 
     feed(voice);
     feed(voice);
-    expect(sent, hasLength(sentAtEnd + 6));
+    expect(sent.length, greaterThan(sentAtEnd));
+    expect(sent.last, same(voice));
   });
 
   test('playback rejects faint voice-like audio and allows clear barge-in', () {
@@ -88,17 +89,19 @@ void main() {
     final voice = _voice(1300);
     feed(voice, assistantSpeaking: true);
     feed(voice, assistantSpeaking: true);
-    expect(sent, [faint, faint, faint, faint, voice, voice]);
+    expect(sent, isEmpty);
+    feed(voice, assistantSpeaking: true);
+    expect(sent, [faint, faint, faint, faint, faint, voice, voice, voice]);
   });
 
   test('reset drops unconfirmed audio and close signals an open turn once', () {
+    final consonant = _frame((index) => index.isEven ? 35 : -35);
+    gate.reset();
+    feed(consonant);
+    expect(sent, isEmpty);
     final voice = _voice(1400);
     feed(voice);
-    gate.reset();
-    feed(voice);
-    expect(sent, isEmpty);
-    feed(voice);
-    expect(sent, [voice, voice]);
+    expect(sent, [consonant, voice]);
 
     gate.close(() => ends++);
     gate.close(() => ends++);

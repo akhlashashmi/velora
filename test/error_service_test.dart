@@ -41,7 +41,7 @@ void main() {
     test('toHumanFriendlyMessage maps rate limits and quotas', () {
       expect(
         ErrorService.toHumanFriendlyMessage('google.rpc.Status: RESOURCE_EXHAUSTED (quota exceeded)'),
-        'Gemini API usage limit reached. Please wait a moment and try again.',
+        'Gemini API quota exceeded. Check your plan & billing details or switch models in Settings.',
       );
     });
 

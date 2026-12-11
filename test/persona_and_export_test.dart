@@ -130,6 +130,36 @@ void main() {
         contains('thorough, detailed, and rich spoken responses'),
       );
     });
+
+    test('Custom persona adopts exact persona name, forbids voice name, and knows Velora app', () {
+      final ursa = VoiceProfile.getById('ursa');
+      const atlas = Persona(
+        id: 'custom_atlas',
+        name: 'Atlas',
+        description: 'Calm executive strategist',
+        systemPrompt: 'Speak clearly and decisively as Atlas.',
+      );
+
+      final prompt = PersonaBuilder.buildSystemInstruction(
+        ursa,
+        atlas,
+        'English',
+        runtimeContext: const VeloraRuntimeContext(
+          toolsEnabled: true,
+          agentMasterEnabled: true,
+          enabledToolNames: ['get_current_datetime', 'create_reminder'],
+          disabledToolNames: ['set_system_alarm'],
+        ),
+      );
+
+      expect(prompt, contains('You are Atlas'));
+      expect(prompt, contains('inside the Velora app'));
+      expect(prompt, contains('NEVER refer to yourself as "Ursa"'));
+      expect(prompt, contains('NEVER refer to yourself as "Gemini"'));
+      expect(prompt, contains('create_reminder'));
+      expect(prompt, contains('AWAITING_CONFIRMATION'));
+      expect(prompt, isNot(contains('You are Ursa')));
+    });
   });
 
   group('Markdown Conversation Export', () {

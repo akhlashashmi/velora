@@ -12,7 +12,7 @@ import 'package:velora/services/settings_service.dart';
 
 void main() {
   testWidgets(
-    'new users route from splash to dedicated OnboardingScreen, step through 4 hooks, and land on HomeScreen',
+    'new users complete onboarding setup and land on HomeScreen',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(1080, 2400);
@@ -39,33 +39,33 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.byType(OnboardingScreen), findsOneWidget);
-      expect(find.text('Live. Interruptible. Real.'), findsOneWidget);
-      expect(find.text('1 / 4'), findsOneWidget);
+      expect(find.text('Talk Naturally.\nInterrupt Anytime.'), findsOneWidget);
+      expect(find.text('1 / 7'), findsOneWidget);
 
-      // Page 2
+      for (var page = 1; page < 4; page++) {
+        await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      expect(find.text('Your System\nAssistant.'), findsOneWidget);
+      expect(find.text('4 / 7'), findsOneWidget);
+
       await tester.tap(find.byKey(const ValueKey('onboarding-next')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Any Mind You Imagine.'), findsOneWidget);
-      expect(find.text('2 / 4'), findsOneWidget);
-
-      // Page 3
+      expect(find.text('5 / 7'), findsOneWidget);
+      expect(find.text('Agent Actions'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('onboarding-next')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('30 Voices. Any Language.'), findsOneWidget);
-      expect(find.text('3 / 4'), findsOneWidget);
-
-      // Page 4
+      expect(find.text('6 / 7'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('onboarding-next')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Your System Assistant.'), findsOneWidget);
-      expect(find.text('4 / 4'), findsOneWidget);
-      expect(find.text('Start Talking'), findsOneWidget);
-      expect(find.byKey(const ValueKey('onboarding-setup-key')), findsOneWidget);
-
-      // Complete onboarding -> HomeScreen
+      expect(find.text('7 / 7'), findsOneWidget);
+      await tester.tap(find.text(
+        'I understand voice and text go directly to Google Gemini using my key, and my data stays on this device.',
+      ));
       await tester.tap(find.byKey(const ValueKey('onboarding-next')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -77,7 +77,7 @@ void main() {
     },
   );
 
-  testWidgets('skipping OnboardingScreen goes to HomeScreen and persists flag', (
+  testWidgets('voice and chat only onboarding completes without an API key', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -104,7 +104,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(OnboardingScreen), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('onboarding-skip')));
+    for (var page = 0; page < 4; page++) {
+      await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tester.tap(find.text('Voice & Chat Only'));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text(
+      'I understand voice and text go directly to Google Gemini using my key, and my data stays on this device.',
+    ));
+    await tester.tap(find.byKey(const ValueKey('onboarding-next')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -117,7 +136,7 @@ void main() {
   testWidgets('returning users skip OnboardingScreen and land on HomeScreen', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({'onboarding_seen': true});
+    SharedPreferences.setMockInitialValues({'onboarding_seen': true, 'agent_feature_intro_v1_seen': true});
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.resetPhysicalSize);

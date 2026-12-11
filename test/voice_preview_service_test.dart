@@ -251,13 +251,14 @@ class _PreviewAudio extends AudioService {
   }
 
   @override
-  Future<void> clearBuffer() async {
+  Future<void> clearBuffer({bool fromBargeIn = false}) async {
     isPlaying.value = false;
   }
 
   @override
   Future<void> startRecording(
     void Function(Uint8List) onAudioChunk, {
+    VoidCallback? onBargeIn,
     VoidCallback? onGateClosed,
   }) async {
     recordings++;

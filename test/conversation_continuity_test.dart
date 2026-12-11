@@ -292,6 +292,7 @@ class _TestAudio extends AudioService {
   @override
   Future<void> startRecording(
     void Function(Uint8List chunk) onAudioChunk, {
+    VoidCallback? onBargeIn,
     VoidCallback? onGateClosed,
   }) async {
     onAudioChunk(Uint8List(2));

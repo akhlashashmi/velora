@@ -263,6 +263,7 @@ class _FakeAudioService extends AudioService {
   @override
   Future<void> startRecording(
     void Function(Uint8List chunk) onChunk, {
+    void Function()? onBargeIn,
     void Function()? onGateClosed,
   }) async {
     recording = true;
@@ -274,7 +275,7 @@ class _FakeAudioService extends AudioService {
   }
 
   @override
-  Future<void> clearBuffer() async {}
+  Future<void> clearBuffer({bool fromBargeIn = false}) async {}
 
   @override
   void toggleMute() {

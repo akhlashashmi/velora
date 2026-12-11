@@ -18,6 +18,10 @@ void main() {
   testWidgets(
     'drawer uses clean preview rows, pagination, and New conversation action',
     (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'onboarding_seen': true,
+        'agent_feature_intro_v1_seen': true,
+      });
       final conversations = List.generate(
         25,
         (index) => ConversationSummary(
@@ -63,6 +67,8 @@ void main() {
       // No repeated persona headings on conversation rows.
       expect(find.text('Chat 1'), findsNothing);
       expect(find.text('Conversation preview 1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('drawer-new-conversation')), findsOneWidget);
+      expect(find.text('New'), findsOneWidget);
 
       // Scroll past the first page (20 items) to verify pagination loads page 2.
       await tester.scrollUntilVisible(
@@ -74,7 +80,6 @@ void main() {
         ),
       );
       expect(find.text('Conversation preview 25'), findsOneWidget);
-      expect(find.text('New'), findsOneWidget);
       expect(find.text('New chat'), findsNothing);
       expect(find.text('Settings'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -85,7 +90,10 @@ void main() {
   testWidgets('Velora uses its name on launch and as the home drawer button', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({'onboarding_seen': true});
+    SharedPreferences.setMockInitialValues({
+      'onboarding_seen': true,
+      'agent_feature_intro_v1_seen': true,
+    });
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.resetPhysicalSize);
