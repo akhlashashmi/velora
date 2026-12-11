@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'agent/agent_providers.dart';
 import 'app.dart';
 import 'providers/session_provider.dart';
 import 'providers/settings_provider.dart';
@@ -17,6 +18,9 @@ void main() async {
   final container = ProviderContainer();
   container.read(settingsProvider);
   container.read(sessionProvider);
+  // Eagerly attach native reminder channel and reconcile any alarms that fired
+  // while Velora was closed.
+  unawaited(container.read(reminderRepositoryProvider).reconcileWithNativeStorage());
 
   AssistantService.setIncomingHandler((call) async {
     final args = call.arguments as Map<dynamic, dynamic>?;
@@ -38,6 +42,24 @@ void main() async {
         await container
             .read(sessionProvider.notifier)
             .endAssistantSession(args?['invocationId'] as String?);
+      case 'confirmToolAction':
+        final confId = args?['confirmationId'] as String?;
+        if (confId != null && confId.isNotEmpty) {
+          unawaited(
+            container
+                .read(sessionProvider.notifier)
+                .confirmPendingAction(confId),
+          );
+        }
+      case 'cancelToolAction':
+        final confId = args?['confirmationId'] as String?;
+        if (confId != null && confId.isNotEmpty) {
+          unawaited(
+            container
+                .read(sessionProvider.notifier)
+                .cancelPendingAction(confId),
+          );
+        }
       case 'assistantRoleChanged':
         final isDefault = args?['isDefault'] as bool? ?? true;
         await container
@@ -45,7 +67,10 @@ void main() async {
             .handleAssistantRoleChanged(isDefault);
       case 'openMainApp':
         final route = args?['route'] as String? ?? '/home';
-        container.read(goRouterProvider).go(route);
+        final router = container.read(goRouterProvider);
+        if (router.routeInformationProvider.value.uri.path != route) {
+          router.go(route);
+        }
     }
   });
 

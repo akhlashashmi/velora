@@ -17,21 +17,185 @@ import '../services/suggestion_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/open_saved_conversation.dart';
+import '../widgets/velora_shimmer.dart';
 import '../widgets/app_page.dart';
 import '../data/conversation_repository.dart';
 import '../providers/history_provider.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  bool _agentIntroPrompted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _showAgentUpdateIntroIfNeeded();
+    });
+  }
+
+  Future<void> _showAgentUpdateIntroIfNeeded() async {
+    if (_agentIntroPrompted || !mounted) return;
+    await ref.read(settingsProvider.notifier).ready;
+    if (!mounted) return;
+    final settings = ref.read(settingsProvider);
+    if (!settings.hasSeenOnboarding || settings.hasSeenAgentIntro) return;
+    _agentIntroPrompted = true;
+    await ref.read(settingsProvider.notifier).markAgentIntroSeen();
+    if (!mounted) return;
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = PageColors.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.primaryGradient,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.auto_awesome_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Meet Velora Agent',
+                            style: GoogleFonts.poppins(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                              color: colors.text,
+                            ),
+                          ),
+                          Text(
+                            'Your voice companion can now take action.',
+                            style: colors.supporting,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                _AgentIntroRow(
+                  icon: Icons.notifications_active_outlined,
+                  title: 'Tasks & background reminders',
+                  subtitle:
+                      'Save reference tasks or timed reminders that alert you even when Velora is closed.',
+                ),
+                const SizedBox(height: 12),
+                _AgentIntroRow(
+                  icon: Icons.travel_explore_rounded,
+                  title: 'Live web search & call control',
+                  subtitle:
+                      'Look up real-time information by voice and end calls naturally when you say goodbye.',
+                ),
+                const SizedBox(height: 12),
+                _AgentIntroRow(
+                  icon: Icons.verified_user_outlined,
+                  title: 'Always asks before acting',
+                  subtitle:
+                      'Velora confirms every change with you first, and you can toggle any tool anytime.',
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: FilledButton(
+                    onPressed: () async {
+                      await ref
+                          .read(settingsProvider.notifier)
+                          .setAgentToolsEnabled(true);
+                      if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                      if (mounted) context.push('/settings/tools');
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                      shape: const StadiumBorder(),
+                      textStyle: GoogleFonts.inter(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: const Text('Enable Agent Actions & Set Up'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: TextButton(
+                    onPressed: () async {
+                      await ref
+                          .read(settingsProvider.notifier)
+                          .setAgentToolsEnabled(false);
+                      if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.muted,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: const Text('Keep Voice & Chat Only'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     final audioService = ref.read(audioServiceProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final bool isSpeaking = session.isSpeaking;
     final bool isConnected = session.isSessionActive;
+    final bool hasApiKey = (ref.watch(apiKeyProvider) ?? '').trim().isNotEmpty;
 
     // Listen for live call errors and display human-friendly snackbars
     ref.listen<SessionState>(sessionProvider, (prev, next) {
@@ -39,14 +203,26 @@ class HomeScreen extends ConsumerWidget {
           next.error != null &&
           next.error!.isNotEmpty &&
           next.error != prev?.error) {
-        final isApiKeyIssue = next.error!.toLowerCase().contains('api key');
+        final lowerErr = next.error!.toLowerCase();
+        final isApiKeyIssue = lowerErr.contains('api key');
+        final isQuotaIssue =
+            lowerErr.contains('quota') ||
+            lowerErr.contains('billing') ||
+            lowerErr.contains('resource_exhausted') ||
+            lowerErr.contains('429');
         ErrorService.handleError(
           next.error!,
           source: 'LiveCall',
           context: context,
-          actionLabel: isApiKeyIssue ? 'Enter Key' : null,
+          actionLabel: isApiKeyIssue
+              ? 'Enter Key'
+              : isQuotaIssue
+              ? 'Settings'
+              : null,
           onAction: isApiKeyIssue
               ? () => context.push('/settings/api-key')
+              : isQuotaIssue
+              ? () => context.push('/settings')
               : null,
         );
       }
@@ -109,18 +285,24 @@ class HomeScreen extends ConsumerWidget {
                   // Top Bar
                   _TopBar(isDark: isDark),
 
+                  // First-time API key setup banner (auto-hides once key is saved)
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    child: !hasApiKey && !isConnected
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: _ApiKeySetupBanner(
+                              onTap: () => context.push('/settings/api-key'),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+
                   const SizedBox(height: 10),
 
                   // Hero Conversation Canvas
                   Expanded(child: _ConversationCanvas(session: session)),
-
-                  if (session.agentActions.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    _AgentActivityStrip(
-                      action: session.agentActions.last,
-                      isDark: isDark,
-                    ),
-                  ],
 
                   const SizedBox(height: 6),
 
@@ -128,6 +310,7 @@ class HomeScreen extends ConsumerWidget {
                   _BottomControls(
                     session: session,
                     isConnected: isConnected,
+                    isMicDisabled: !hasApiKey && !isConnected,
                     audioLevelNotifier: audioService.audioLevel,
                     onKeyboardTap: () {
                       HapticFeedback.lightImpact();
@@ -662,10 +845,68 @@ class _TopBar extends ConsumerWidget {
 // Conversation Canvas
 // -----------------------------------------------------------------------------
 
-class _ConversationCanvas extends ConsumerWidget {
+class _ConversationCanvas extends ConsumerStatefulWidget {
   final SessionState session;
 
   const _ConversationCanvas({required this.session});
+
+  @override
+  ConsumerState<_ConversationCanvas> createState() =>
+      _ConversationCanvasState();
+}
+
+class _ConversationCanvasState extends ConsumerState<_ConversationCanvas> {
+  static const int _pageSize = 30;
+
+  late final ScrollController _scrollController;
+  int? _lastConversationId;
+  int _visibleLimit = _pageSize;
+  bool _loadingOlder = false;
+
+  SessionState get session => widget.session;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastConversationId = widget.session.conversationId;
+    _scrollController = ScrollController()..addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ConversationCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.session.conversationId != _lastConversationId) {
+      _lastConversationId = widget.session.conversationId;
+      _visibleLimit = _pageSize;
+      _loadingOlder = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _loadingOlder) return;
+    final total = widget.session.transcripts.length;
+    if (_visibleLimit >= total) return;
+    final pos = _scrollController.position;
+    // ListView is reversed, so maxScrollExtent is the top (older messages).
+    if (pos.pixels >= pos.maxScrollExtent - 180) {
+      setState(() => _loadingOlder = true);
+      Future<void>.delayed(const Duration(milliseconds: 140), () {
+        if (!mounted) return;
+        setState(() {
+          _visibleLimit += _pageSize;
+          _loadingOlder = false;
+        });
+      });
+    }
+  }
 
   String _formatTime(DateTime dt) {
     final hour = dt.hour.toString().padLeft(2, '0');
@@ -674,10 +915,22 @@ class _ConversationCanvas extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final entries = session.transcripts;
     final persona = ref.watch(selectedPersonaProvider);
+    final openingId = ref.watch(openingSavedConversationProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (openingId != null && entries.isEmpty) {
+      return ListView.builder(
+        reverse: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 8.0),
+        itemCount: 4,
+        itemBuilder: (_, index) =>
+            TranscriptTurnShimmerRow(isAssistant: index.isEven),
+      );
+    }
 
     return entries.isEmpty
         ? _buildEmptyState(context, ref, isDark)
@@ -685,6 +938,7 @@ class _ConversationCanvas extends ConsumerWidget {
   }
 
   Widget _buildEmptyState(BuildContext context, WidgetRef ref, bool isDark) {
+    final hasApiKey = (ref.watch(apiKeyProvider) ?? '').trim().isNotEmpty;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 28.0),
@@ -703,7 +957,9 @@ class _ConversationCanvas extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Tap the mic to start a live voice conversation',
+              hasApiKey
+                  ? 'Tap the mic to start a live voice conversation'
+                  : 'Add your free Gemini API key above to start talking',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(
                 fontSize: 13.5,
@@ -741,11 +997,22 @@ class _ConversationCanvas extends ConsumerWidget {
       },
       blendMode: BlendMode.dstIn,
       child: ListView.builder(
+        controller: _scrollController,
         reverse: true, // Anchor latest turn to bottom
-        physics: const BouncingScrollPhysics(),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 8.0),
-        itemCount: entries.length,
+        itemCount: (entries.length < _visibleLimit
+                ? entries.length
+                : _visibleLimit) +
+            (entries.length > _visibleLimit ? 2 : 0),
         itemBuilder: (context, index) {
+          final visibleCount =
+              entries.length < _visibleLimit ? entries.length : _visibleLimit;
+          if (index >= visibleCount) {
+            return TranscriptTurnShimmerRow(isAssistant: index.isEven);
+          }
           final entry = entries[entries.length - 1 - index];
           final isUser = entry.speaker == Speaker.user;
           final isLatest = index == 0;
@@ -804,24 +1071,34 @@ class _ConversationCanvas extends ConsumerWidget {
                   ],
                 ),
 
-                const SizedBox(height: 6),
-
-                // Pure flowing text optimized for maximum readability
-                SelectableText(
-                  entry.text.trim(),
-                  style: GoogleFonts.inter(
-                    fontSize: isUser ? 15.5 : 16.0,
-                    height: isUser ? 1.55 : 1.35,
-                    fontWeight: FontWeight.w400,
-                    color: isUser
-                        ? (isDark
-                              ? const Color(0xFFCBD5E1)
-                              : AppColors.lightTextSecondary)
-                        : (isDark
-                              ? const Color(0xFFF8FAFC)
-                              : AppColors.lightTextPrimary),
+                if (!isUser && entry.actions.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  _InlineTurnActions(
+                    actions: entry.actions,
+                    isDark: isDark,
                   ),
-                ),
+                ],
+
+                if (entry.text.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+
+                  // Pure flowing text optimized for maximum readability
+                  SelectableText(
+                    entry.text.trim(),
+                    style: GoogleFonts.inter(
+                      fontSize: isUser ? 15.5 : 16.0,
+                      height: isUser ? 1.55 : 1.35,
+                      fontWeight: FontWeight.w400,
+                      color: isUser
+                          ? (isDark
+                                ? const Color(0xFFCBD5E1)
+                                : AppColors.lightTextSecondary)
+                          : (isDark
+                                ? const Color(0xFFF8FAFC)
+                                : AppColors.lightTextPrimary),
+                    ),
+                  ),
+                ],
               ],
             ),
           ).animate().fadeIn(duration: 180.ms);
@@ -838,6 +1115,7 @@ class _ConversationCanvas extends ConsumerWidget {
 class _BottomControls extends ConsumerStatefulWidget {
   final SessionState session;
   final bool isConnected;
+  final bool isMicDisabled;
   final ValueListenable<double>? audioLevelNotifier;
   final VoidCallback onKeyboardTap;
   final bool isDark;
@@ -845,6 +1123,7 @@ class _BottomControls extends ConsumerStatefulWidget {
   const _BottomControls({
     required this.session,
     required this.isConnected,
+    this.isMicDisabled = false,
     this.audioLevelNotifier,
     required this.onKeyboardTap,
     required this.isDark,
@@ -1023,27 +1302,34 @@ class _BottomControlsState extends ConsumerState<_BottomControls>
                     top: centerY - micRadius,
                     width: 104,
                     height: 104,
-                    child: _GlowingCenterMic(
-                      callState: widget.session.callState,
-                      isMuted: widget.session.muted,
-                      isActive: widget.isConnected,
-                      isSpeaking: widget.session.isPlaying,
-                      audioLevelNotifier: widget.audioLevelNotifier,
-                      isDark: widget.isDark,
-                      onTap: () {
-                        if (isConnecting) {
-                          notifier.endCall();
-                        } else if (widget.session.callState ==
-                            LiveCallState.error) {
-                          if (!_ensureApiKey(context, ref)) return;
-                          notifier.startCall();
-                        } else if (widget.isConnected) {
-                          notifier.toggleMute();
-                        } else {
-                          if (!_ensureApiKey(context, ref)) return;
-                          notifier.startCall();
-                        }
-                      },
+                    child: Opacity(
+                      opacity: widget.isMicDisabled ? 0.38 : 1.0,
+                      child: IgnorePointer(
+                        ignoring: widget.isMicDisabled,
+                        child: _GlowingCenterMic(
+                          callState: widget.session.callState,
+                          isMuted: widget.session.muted,
+                          isActive: widget.isConnected,
+                          isSpeaking: widget.session.isPlaying,
+                          audioLevelNotifier: widget.audioLevelNotifier,
+                          isDark: widget.isDark,
+                          onTap: () {
+                            if (widget.isMicDisabled) return;
+                            if (isConnecting) {
+                              notifier.endCall();
+                            } else if (widget.session.callState ==
+                                LiveCallState.error) {
+                              if (!_ensureApiKey(context, ref)) return;
+                              notifier.startCall();
+                            } else if (widget.isConnected) {
+                              notifier.toggleMute();
+                            } else {
+                              if (!_ensureApiKey(context, ref)) return;
+                              notifier.startCall();
+                            }
+                          },
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -1526,10 +1812,11 @@ class _HomeDrawer extends ConsumerStatefulWidget {
 }
 
 class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
-  static const int _pageSize = 20;
+  static const int _pageSize = 15;
 
   late final ScrollController _scrollController;
   int _limit = _pageSize;
+  bool _isScrolled = false;
   List<ConversationSummary> _cachedConversations = const [];
 
   @override
@@ -1549,6 +1836,10 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
   void _onScroll() {
     if (!_scrollController.hasClients) return;
     final position = _scrollController.position;
+    final nextScrolled = position.pixels > 8;
+    if (nextScrolled != _isScrolled) {
+      setState(() => _isScrolled = nextScrolled);
+    }
     if (position.pixels >= position.maxScrollExtent - 160 &&
         _cachedConversations.length >= _limit) {
       setState(() {
@@ -1557,9 +1848,156 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
     }
   }
 
+  Future<void> _showConversationMenu(
+    BuildContext context,
+    ConversationSummary conversation,
+    String title,
+    Color drawerBg,
+    PageColors colors,
+  ) async {
+    HapticFeedback.mediumImpact();
+    final shouldDelete = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.56),
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            child: Container(
+              decoration: BoxDecoration(
+                color: drawerBg,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: colors.border),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Container(
+                      width: 34,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colors.muted.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: colors.label.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${conversation.personaName} · ${conversation.turnCount} ${conversation.turnCount == 1 ? 'message' : 'messages'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: colors.supporting,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: 14,
+                    endIndent: 14,
+                    color: colors.border,
+                  ),
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(22),
+                      ),
+                      onTap: () => Navigator.of(sheetContext).pop(true),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 15,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.error.withValues(alpha: 0.14),
+                                border: Border.all(
+                                  color: AppColors.error.withValues(alpha: 0.28),
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: AppColors.error,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Delete conversation',
+                              style: colors.label.copyWith(
+                                color: AppColors.error,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (shouldDelete != true || !mounted) return;
+    try {
+      final isCurrent =
+          ref.read(sessionProvider).conversationId == conversation.id;
+      await ref
+          .read(conversationRepositoryProvider)
+          .deleteConversation(conversation.id);
+      if (isCurrent) {
+        await ref.read(sessionProvider.notifier).clearChat();
+      }
+      if (!mounted) return;
+      setState(() {
+        _cachedConversations = _cachedConversations
+            .where((c) => c.id != conversation.id)
+            .toList();
+      });
+      ref.invalidate(paginatedDrawerConversationsProvider(_limit));
+      ref.invalidate(conversationCountProvider);
+      if (!context.mounted) return;
+      AppSnackbar.showSuccess(context, 'Conversation deleted.');
+    } catch (e) {
+      if (!context.mounted) return;
+      ErrorService.handleError(e, source: 'History', context: context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = PageColors.of(context);
+    final drawerBg = colors.dark ? const Color(0xFF0A0C14) : colors.background;
     final recent = ref.watch(paginatedDrawerConversationsProvider(_limit));
     final currentId = ref.watch(
       sessionProvider.select((s) => s.conversationId),
@@ -1585,12 +2023,11 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
         .where((c) => c.turnCount > 0)
         .take(_limit)
         .toList();
+    final isLoadingMore = recent.isLoading && _cachedConversations.isNotEmpty;
 
     return Drawer(
       width: MediaQuery.sizeOf(context).width.clamp(0, 360).toDouble() - 28,
-      backgroundColor: colors.dark
-          ? const Color(0xFF0A0C14)
-          : colors.background,
+      backgroundColor: drawerBg,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
@@ -1598,7 +2035,7 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 child: Text(
                   'Velora AI',
                   style: GoogleFonts.poppins(
@@ -1609,160 +2046,226 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              _DrawerAction(
-                key: const ValueKey('drawer-new-conversation'),
-                icon: Icons.maps_ugc_rounded,
-                label: 'New',
-                onTap: startNewConversation,
-              ),
-              _DrawerAction(
-                key: const ValueKey('drawer-personas'),
-                icon: Icons.auto_awesome_outlined,
-                label: 'Personas',
-                onTap: () => navigate('/settings/personas'),
-              ),
-              _DrawerAction(
-                key: const ValueKey('drawer-reminders'),
-                icon: Icons.notifications_active_outlined,
-                label: 'Reminders',
-                onTap: () => navigate('/reminders'),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 22, 12, 10),
-                child: Text(
-                  'History',
-                  style: colors.label.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ),
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  layoutBuilder: (currentChild, previousChildren) {
-                    return Stack(
-                      alignment: Alignment.topCenter,
-                      children: [
-                        ...previousChildren,
-                        if (currentChild != null) currentChild,
-                      ],
-                    );
-                  },
-                  child: recent.hasError && _cachedConversations.isEmpty
-                      ? PageMessage(
-                          key: const ValueKey('drawer-error'),
-                          icon: Icons.history_rounded,
-                          title: 'Couldn’t load conversations',
-                          message: 'Please try again.',
-                          action: TextButton(
-                            onPressed: () => ref.invalidate(
-                              paginatedDrawerConversationsProvider(_limit),
-                            ),
-                            child: const Text('Retry'),
+                child: Stack(
+                  children: [
+                    ShaderMask(
+                      shaderCallback: (bounds) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black,
+                          Colors.black,
+                          Colors.transparent,
+                        ],
+                        stops: [0.0, 0.93, 1.0],
+                      ).createShader(bounds),
+                      blendMode: BlendMode.dstIn,
+                      child: CustomScrollView(
+                        key: const PageStorageKey('drawer-unified-scroll'),
+                        controller: _scrollController,
+                        physics: const ClampingScrollPhysics(),
+
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 6, bottom: 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _DrawerAction(
+                                key: const ValueKey('drawer-new-conversation'),
+                                icon: Icons.maps_ugc_rounded,
+                                label: 'New',
+                                onTap: startNewConversation,
+                              ),
+                              _DrawerAction(
+                                key: const ValueKey('drawer-personas'),
+                                icon: Icons.auto_awesome_outlined,
+                                label: 'Personas',
+                                onTap: () => navigate('/settings/personas'),
+                              ),
+                              _DrawerAction(
+                                key: const ValueKey('drawer-reminders'),
+                                icon: Icons.notifications_active_outlined,
+                                label: 'Tasks & Reminders',
+                                onTap: () => navigate('/reminders'),
+                              ),
+                            ],
                           ),
-                        )
-                      : !recent.hasValue && _cachedConversations.isEmpty
-                      ? _DrawerConversationsShimmer(
-                          key: const ValueKey('drawer-shimmer'),
+                        ),
+                      ),
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _DrawerStickySectionHeader(
+                          title: 'History',
+                          backgroundColor: drawerBg,
                           colors: colors,
+                        ),
+                      ),
+                      if (recent.hasError && _cachedConversations.isEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: PageMessage(
+                              key: const ValueKey('drawer-error'),
+                              icon: Icons.history_rounded,
+                              title: 'Couldn’t load conversations',
+                              message: 'Please try again.',
+                              action: TextButton(
+                                onPressed: () => ref.invalidate(
+                                  paginatedDrawerConversationsProvider(_limit),
+                                ),
+                                child: const Text('Retry'),
+                              ),
+                            ),
+                          ),
                         )
-                      : visible.isEmpty
-                      ? Padding(
-                          key: const ValueKey('drawer-empty'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Text(
-                            'Your conversations will appear here.',
-                            style: colors.supporting,
+                      else if (!recent.hasValue && _cachedConversations.isEmpty)
+                        const SliverToBoxAdapter(
+                          child: DrawerHistoryShimmerList(
+                            key: ValueKey('drawer-shimmer'),
+                            count: 6,
                           ),
                         )
-                      : ListView.separated(
-                          key: const PageStorageKey(
-                            'drawer-recent-conversations',
+                      else if (visible.isEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            key: const ValueKey('drawer-empty'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              'Your conversations will appear here.',
+                              style: colors.supporting,
+                            ),
                           ),
-                          controller: _scrollController,
-                          padding: const EdgeInsets.only(bottom: 8),
-                          itemCount: visible.length,
-                          separatorBuilder: (_, _) => const SizedBox.shrink(),
-                          itemBuilder: (context, index) {
-                            final conversation = visible[index];
-                            final selected = currentId == conversation.id;
-                            final title = conversation.preview.isNotEmpty
-                                ? conversation.preview
-                                : conversation.personaName;
-                            return Semantics(
-                              selected: selected,
-                              child: Material(
-                                color: Colors.transparent,
-                                borderRadius: BorderRadius.circular(12),
-                                child: InkWell(
-                                  key: ValueKey(
-                                    'drawer-conversation-${conversation.id}',
-                                  ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          sliver: SliverList.builder(
+                            itemCount: visible.length + (isLoadingMore ? 2 : 0),
+                            itemBuilder: (context, index) {
+                              if (index >= visible.length) {
+                                return DrawerHistoryShimmerRow(
+                                  widthFactor: index.isEven ? 0.78 : 0.62,
+                                );
+                              }
+                              final conversation = visible[index];
+                              final selected = currentId == conversation.id;
+                              final title = conversation.preview.isNotEmpty
+                                  ? conversation.preview
+                                  : conversation.personaName;
+                              return Semantics(
+                                selected: selected,
+                                child: Material(
+                                  color: Colors.transparent,
                                   borderRadius: BorderRadius.circular(12),
-                                  onTap: openingId != null
-                                      ? null
-                                      : () => openSavedConversation(
-                                          context,
-                                          ref,
-                                          conversation.id,
-                                        ),
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minHeight: 38,
+                                  child: InkWell(
+                                    key: ValueKey(
+                                      'drawer-conversation-${conversation.id}',
                                     ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 8,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              title,
-                                              style:
-                                                  (selected
-                                                          ? colors.label
-                                                          : colors.supporting)
-                                                      .copyWith(
-                                                        fontSize: 13.5,
-                                                        fontWeight: selected
-                                                            ? FontWeight.w500
-                                                            : FontWeight.w400,
-                                                        color: colors.text,
-                                                        height: 1.35,
-                                                      ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: openingId != null
+                                        ? null
+                                        : () => openSavedConversation(
+                                            context,
+                                            ref,
+                                            conversation.id,
                                           ),
-                                          if (selected) ...[
-                                            const SizedBox(width: 10),
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color: colors.accent,
+                                    onLongPress: openingId != null
+                                        ? null
+                                        : () => _showConversationMenu(
+                                            context,
+                                            conversation,
+                                            title,
+                                            drawerBg,
+                                            colors,
+                                          ),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 38,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 8,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                title,
+                                                style:
+                                                    (selected
+                                                            ? colors.label
+                                                            : colors.supporting)
+                                                        .copyWith(
+                                                          fontSize: 13.5,
+                                                          fontWeight: selected
+                                                              ? FontWeight.w500
+                                                              : FontWeight.w400,
+                                                          color: colors.text,
+                                                          height: 1.35,
+                                                        ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
                                               ),
                                             ),
+                                            if (selected) ...[
+                                              const SizedBox(width: 10),
+                                              Container(
+                                                width: 6,
+                                                height: 6,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: colors.accent,
+                                                ),
+                                              ),
+                                            ],
                                           ],
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 16,
+                      child: IgnorePointer(
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 160),
+                          opacity: _isScrolled ? 1.0 : 0.0,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  drawerBg,
+                                  drawerBg.withValues(alpha: 0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               _DrawerAction(
                 icon: Icons.tune_rounded,
                 label: 'Settings',
@@ -1773,6 +2276,85 @@ class _HomeDrawerState extends ConsumerState<_HomeDrawer> {
         ),
       ),
     );
+  }
+}
+
+class _DrawerStickySectionHeader extends SliverPersistentHeaderDelegate {
+  _DrawerStickySectionHeader({
+    required this.title,
+    required this.backgroundColor,
+    required this.colors,
+  });
+
+  final String title;
+  final Color backgroundColor;
+  final PageColors colors;
+
+  @override
+  double get minExtent => 40;
+
+  @override
+  double get maxExtent => 44;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final pinned = shrinkOffset > 0 || overlapsContent;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          color: backgroundColor,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Text(
+                title,
+                style: colors.label.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontSize: pinned ? 13 : 14,
+                  color: pinned ? colors.muted : colors.text,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: -22,
+          height: 22,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 140),
+              opacity: pinned ? 1.0 : 0.0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      backgroundColor,
+                      backgroundColor.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _DrawerStickySectionHeader oldDelegate) {
+    return title != oldDelegate.title ||
+        backgroundColor != oldDelegate.backgroundColor;
   }
 }
 
@@ -1812,55 +2394,42 @@ class _DrawerAction extends StatelessWidget {
 }
 
 
-class _DrawerConversationsShimmer extends StatelessWidget {
-  const _DrawerConversationsShimmer({super.key, required this.colors});
+class _InlineTurnActions extends ConsumerWidget {
+  const _InlineTurnActions({
+    required this.actions,
+    required this.isDark,
+  });
 
-  final PageColors colors;
-
-  static const List<double> _widthFactors = [0.84, 0.66, 0.78, 0.54, 0.72];
+  final List<AgentActionRecord> actions;
+  final bool isDark;
 
   @override
-  Widget build(BuildContext context) {
-    final baseColor = colors.dark
-        ? Colors.white.withValues(alpha: 0.06)
-        : Colors.black.withValues(alpha: 0.06);
-    final shimmerColor = colors.dark
-        ? Colors.white.withValues(alpha: 0.05)
-        : Colors.white.withValues(alpha: 0.25);
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Hide completed read-only helper lookups (e.g. time checks) so the
+    // conversation stays clean and uncluttered.
+    final visible = actions.where((a) {
+      if (a.isReadOnly && a.status == AgentActionStatus.succeeded) {
+        return false;
+      }
+      return true;
+    }).toList(growable: false);
+
+    if (visible.isEmpty) return const SizedBox.shrink();
 
     return Column(
-      mainAxisSize: MainAxisSize.max,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final widthFactor in _widthFactors)
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 34),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: widthFactor,
-                  child: Container(
-                        height: 14,
-                        decoration: BoxDecoration(
-                          color: baseColor,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      )
-                      .animate(onPlay: (controller) => controller.repeat())
-                      .shimmer(duration: 1400.ms, color: shimmerColor),
-                ),
-              ),
-            ),
-          ),
+        for (var i = 0; i < visible.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          _InlineActionItem(action: visible[i], isDark: isDark),
+        ],
       ],
     );
   }
 }
 
-class _AgentActivityStrip extends ConsumerWidget {
-  const _AgentActivityStrip({
+class _InlineActionItem extends ConsumerWidget {
+  const _InlineActionItem({
     required this.action,
     required this.isDark,
   });
@@ -1868,93 +2437,358 @@ class _AgentActivityStrip extends ConsumerWidget {
   final AgentActionRecord action;
   final bool isDark;
 
+  bool get _isReminderTool =>
+      action.toolName == 'create_reminder' ||
+      action.toolName == 'update_reminder' ||
+      action.toolName == 'complete_reminder' ||
+      action.toolName == 'list_reminders';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final bg = isDark ? AppColors.darkCard : AppColors.lightCard;
-    final border = isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder;
-    final textPrimary = isDark ? Colors.white : AppColors.lightTextPrimary;
+    final textPrimary =
+        isDark ? const Color(0xFFE2E8F0) : AppColors.lightTextPrimary;
     final textSecondary =
         isDark ? const Color(0xFF94A3B8) : AppColors.lightTextSecondary;
 
-    final Widget leading = switch (action.status) {
-      AgentActionStatus.running => const SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(strokeWidth: 2),
+    // Minimal muted status row while running
+    if (action.status == AgentActionStatus.running) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 11,
+              height: 11,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.5,
+                color: textSecondary,
+              ),
+            ),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                action.summary,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  color: textSecondary,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ),
+          ],
         ),
-      AgentActionStatus.succeeded => const Icon(
-          Icons.check_circle_rounded,
-          size: 18,
-          color: AppColors.success,
-        ),
-      AgentActionStatus.permissionRequired => const Icon(
-          Icons.lock_clock_rounded,
-          size: 18,
-          color: AppColors.primary,
-        ),
-      AgentActionStatus.failed => const Icon(
-          Icons.error_outline_rounded,
-          size: 18,
-          color: AppColors.error,
-        ),
-      AgentActionStatus.cancelled => Icon(
-          Icons.cancel_outlined,
-          size: 18,
-          color: textSecondary,
-        ),
-    };
+      );
+    }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        children: [
-          leading,
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    // Uncontainerized left-rail confirmation prompt matching Velora's minimalism
+    if (action.status == AgentActionStatus.awaitingConfirmation &&
+        action.confirmationId != null) {
+      final confId = action.confirmationId!;
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.only(left: 10, top: 2, bottom: 2),
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+              color: AppColors.primary.withValues(alpha: 0.55),
+              width: 2,
+            ),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  action.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
-                  ),
+                Icon(
+                  _isReminderTool
+                      ? Icons.notifications_active_outlined
+                      : action.toolName == 'end_conversation'
+                          ? Icons.call_end_rounded
+                          : Icons.alarm_rounded,
+                  size: 14,
+                  color: AppColors.primary,
                 ),
-                Text(
-                  action.summary,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
-                    fontSize: 11.5,
-                    color: textSecondary,
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    action.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
+                    ),
                   ),
                 ),
               ],
             ),
+            if (action.summary.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                action.summary,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: textSecondary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 7),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    ref
+                        .read(sessionProvider.notifier)
+                        .confirmPendingAction(confId);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.check_rounded,
+                          size: 13,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Confirm',
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    ref
+                        .read(sessionProvider.notifier)
+                        .cancelPendingAction(confId);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      'Decline',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Uncontainerized inline agent trace row (clean icon + label, no box border)
+    final (IconData icon, Color iconColor) = switch (action.status) {
+      AgentActionStatus.succeeded => (
+          Icons.check_circle_outline_rounded,
+          AppColors.success,
+        ),
+      AgentActionStatus.permissionRequired => (
+          Icons.lock_clock_rounded,
+          AppColors.primary,
+        ),
+      AgentActionStatus.failed => (
+          Icons.error_outline_rounded,
+          AppColors.error,
+        ),
+      _ => (Icons.close_rounded, textSecondary),
+    };
+
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13.5, color: iconColor),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              action.summary.isNotEmpty ? action.summary : action.displayName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w400,
+                color: action.status == AgentActionStatus.failed
+                    ? AppColors.error
+                    : textSecondary,
+              ),
+            ),
           ),
           if (action.status == AgentActionStatus.permissionRequired &&
-              action.requiredActionType != null)
-            TextButton(
-              onPressed: () => ref
+              action.requiredActionType != null) ...[
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: () => ref
                   .read(sessionProvider.notifier)
                   .resolveAgentPermissionAction(action.requiredActionType!),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                foregroundColor: AppColors.primary,
+              child: Text(
+                action.requiredActionLabel ?? 'Allow',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
               ),
-              child: Text(action.requiredActionLabel ?? 'Allow'),
             ),
+          ] else if (_isReminderTool &&
+              action.status == AgentActionStatus.succeeded) ...[
+            const SizedBox(width: 3),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 13.5,
+              color: textSecondary.withValues(alpha: 0.7),
+            ),
+          ],
         ],
+      ),
+    );
+
+    if (_isReminderTool && action.status == AgentActionStatus.succeeded) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => context.push('/reminders'),
+        child: row,
+      );
+    }
+    return row;
+  }
+}
+
+
+class _AgentIntroRow extends StatelessWidget {
+  const _AgentIntroRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PageColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PageIcon(icon, selected: true),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: colors.label),
+              const SizedBox(height: 2),
+              Text(subtitle, style: colors.supporting),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+
+class _ApiKeySetupBanner extends StatelessWidget {
+  const _ApiKeySetupBanner({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PageColors.of(context);
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                Icons.key_rounded,
+                size: 16,
+                color: colors.accent,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Add your Gemini API key to start',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: colors.supporting.copyWith(
+                    fontSize: 13,
+                    color: colors.text.withValues(alpha: 0.9),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Set up',
+                    style: colors.caption.copyWith(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: colors.accent,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

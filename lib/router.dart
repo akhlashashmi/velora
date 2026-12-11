@@ -15,9 +15,8 @@ import 'screens/create_persona_screen.dart';
 import 'screens/logs_screen.dart';
 import 'screens/digital_assistant_screen.dart';
 import 'screens/agent_tools_screen.dart';
-import 'screens/conversation_history_screen.dart';
-import 'screens/conversation_detail_screen.dart';
 import 'screens/reminders_screen.dart';
+import 'screens/licenses_screen.dart';
 import 'models/persona.dart';
 
 final goRouterProvider = Provider<GoRouter>((ref) {
@@ -173,6 +172,22 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: 'licenses',
+            pageBuilder: (context, state) => CustomTransitionPage(
+              key: state.pageKey,
+              child: const LicensesScreen(),
+              transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                return SlideTransition(
+                  position: animation.drive(Tween(
+                    begin: const Offset(1, 0),
+                    end: Offset.zero,
+                  ).chain(CurveTween(curve: Curves.ease))),
+                  child: child,
+                );
+              },
+            ),
+          ),
+          GoRoute(
             path: 'logs',
             pageBuilder: (context, state) => CustomTransitionPage(
               key: state.pageKey,
@@ -219,43 +234,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                 );
               },
             ),
-          ),
-          GoRoute(
-            path: 'history',
-            pageBuilder: (context, state) => CustomTransitionPage(
-              key: state.pageKey,
-              child: const ConversationHistoryScreen(),
-              transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                return SlideTransition(
-                  position: animation.drive(Tween(
-                    begin: const Offset(1, 0),
-                    end: Offset.zero,
-                  ).chain(CurveTween(curve: Curves.ease))),
-                  child: child,
-                );
-              },
-            ),
-            routes: [
-              GoRoute(
-                path: ':id',
-                pageBuilder: (context, state) => CustomTransitionPage(
-                  key: state.pageKey,
-                  child: ConversationDetailScreen(
-                    conversationId:
-                        int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
-                  ),
-                  transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                    return SlideTransition(
-                      position: animation.drive(Tween(
-                        begin: const Offset(1, 0),
-                        end: Offset.zero,
-                      ).chain(CurveTween(curve: Curves.ease))),
-                      child: child,
-                    );
-                  },
-                ),
-              ),
-            ],
           ),
         ],
       ),

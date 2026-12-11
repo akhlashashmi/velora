@@ -53,6 +53,7 @@ class AppPage extends StatelessWidget {
     this.onBack,
     this.actions = const [],
     this.footer,
+    this.floatingActionButton,
     this.maxWidth = 680,
   });
 
@@ -64,6 +65,7 @@ class AppPage extends StatelessWidget {
   final Widget body;
   final List<Widget> actions;
   final Widget? footer;
+  final Widget? floatingActionButton;
   final double maxWidth;
 
   @override
@@ -152,6 +154,7 @@ class AppPage extends StatelessWidget {
       ),
       child: Scaffold(
         backgroundColor: colors.background,
+        floatingActionButton: floatingActionButton,
         body: Stack(
           children: [
             const PageGlow(),

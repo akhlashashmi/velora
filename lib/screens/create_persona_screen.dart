@@ -351,7 +351,9 @@ class _CreatePersonaScreenState extends ConsumerState<CreatePersonaScreen>
                     Text(_nameController.text, style: colors.label),
                     const SizedBox(height: 3),
                     Text(
-                      'Voice · ${_voiceSummary(VoiceProfile.getById(_selectedVoiceId))}',
+                      _voiceSummary(VoiceProfile.getById(_selectedVoiceId)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: colors.supporting,
                     ),
                   ],

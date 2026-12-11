@@ -11,7 +11,10 @@ class SettingsTile extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.selected = false,
+    this.iconSelected,
     this.grouped = false,
+    this.titleMaxLines = 1,
+    this.subtitleMaxLines,
   });
 
   final IconData icon;
@@ -20,7 +23,10 @@ class SettingsTile extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool selected;
+  final bool? iconSelected;
   final bool grouped;
+  final int titleMaxLines;
+  final int? subtitleMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -29,16 +35,28 @@ class SettingsTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          PageIcon(icon, selected: selected),
+          PageIcon(icon, selected: iconSelected ?? selected),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: colors.label),
+                Text(
+                  title,
+                  maxLines: titleMaxLines,
+                  overflow: TextOverflow.ellipsis,
+                  style: colors.label,
+                ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 3),
-                  Text(subtitle!, style: colors.supporting),
+                  Text(
+                    subtitle!,
+                    maxLines: subtitleMaxLines,
+                    overflow: subtitleMaxLines != null
+                        ? TextOverflow.ellipsis
+                        : null,
+                    style: colors.supporting,
+                  ),
                 ],
               ],
             ),

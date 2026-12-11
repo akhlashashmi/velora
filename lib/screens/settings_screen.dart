@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../agent/agent_providers.dart';
-import '../providers/history_provider.dart';
 import '../providers/session_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/voice_provider.dart';
@@ -29,7 +29,7 @@ class SettingsScreen extends ConsumerWidget {
     final allowInterrupt = ref.watch(
       sessionProvider.select((state) => state.allowInterrupt),
     );
-    final conversationCount = ref.watch(conversationCountProvider);
+    final hasApiKey = apiKey != null && apiKey.isNotEmpty;
 
     return AppPage(
       title: 'Settings',
@@ -42,12 +42,14 @@ class SettingsScreen extends ConsumerWidget {
               SettingsTile(
                 grouped: true,
                 icon: Icons.key_rounded,
+                iconSelected: hasApiKey,
                 title: 'Gemini API key',
-                subtitle: (apiKey?.isEmpty ?? true)
+                subtitle: !hasApiKey
                     ? 'Not configured'
-                    : apiKey!.length > 12
+                    : apiKey.length > 12
                     ? 'Saved · ••••${apiKey.substring(apiKey.length - 4)}'
                     : 'Saved',
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/settings/api-key'),
               ),
               const _ConnectionTestTile(),
@@ -62,6 +64,7 @@ class SettingsScreen extends ConsumerWidget {
                 icon: persona.iconData,
                 title: 'Persona',
                 subtitle: persona.name,
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/settings/personas'),
               ),
               SettingsTile(
@@ -69,6 +72,7 @@ class SettingsScreen extends ConsumerWidget {
                 icon: Icons.auto_awesome_rounded,
                 title: 'Live model',
                 subtitle: model.name,
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/settings/model'),
               ),
               SettingsTile(
@@ -76,6 +80,7 @@ class SettingsScreen extends ConsumerWidget {
                 icon: Icons.graphic_eq_rounded,
                 title: 'Voice',
                 subtitle: '${voice.name} · ${voice.descriptor}',
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/settings/voice'),
               ),
               SettingsTile(
@@ -83,13 +88,16 @@ class SettingsScreen extends ConsumerWidget {
                 icon: Icons.language_rounded,
                 title: 'Language',
                 subtitle: language,
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/settings/language'),
               ),
               SettingsTile(
                 grouped: true,
                 icon: Icons.record_voice_over_rounded,
+                iconSelected: allowInterrupt,
                 title: 'Voice interruption',
                 subtitle: 'Speak while Velora is replying',
+                subtitleMaxLines: 1,
                 trailing: Switch.adaptive(
                   value: allowInterrupt,
                   activeTrackColor: AppColors.primary,
@@ -116,44 +124,36 @@ class SettingsScreen extends ConsumerWidget {
                   ThemeMode.dark => 'Dark',
                   ThemeMode.system => 'System',
                 },
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/settings/theme'),
               ),
               SettingsTile(
                 grouped: true,
                 icon: Icons.smart_toy_outlined,
+                iconSelected: agentEnabled,
                 title: 'Agent tools & permissions',
                 subtitle: agentEnabled
-                    ? 'Alarms & reminders enabled'
+                    ? 'Alarms & reminders active'
                     : 'Tools disabled',
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/settings/tools'),
               ),
               SettingsTile(
                 grouped: true,
                 icon: Icons.notifications_active_outlined,
-                title: 'Reminders',
+                title: 'Tasks & Reminders',
                 subtitle: reminderCount == 1
                     ? '1 saved reminder'
                     : '$reminderCount saved reminders',
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/reminders'),
-              ),
-              SettingsTile(
-                grouped: true,
-                icon: Icons.history_rounded,
-                title: 'Conversation history',
-                subtitle: conversationCount.when(
-                  data: (count) => count == 1
-                      ? '1 saved conversation'
-                      : '$count saved conversations',
-                  loading: () => 'Loading…',
-                  error: (_, _) => 'Unavailable',
-                ),
-                onTap: () => context.push('/settings/history'),
               ),
               SettingsTile(
                 grouped: true,
                 icon: Icons.auto_awesome_outlined,
                 title: 'App intro',
-                subtitle: 'Replay the welcome overview',
+                subtitle: 'Replay welcome overview',
+                subtitleMaxLines: 1,
                 onTap: () {
                   ref.read(settingsProvider.notifier).resetOnboarding();
                   context.go('/onboarding');
@@ -169,7 +169,8 @@ class SettingsScreen extends ConsumerWidget {
                 grouped: true,
                 icon: Icons.assistant_outlined,
                 title: 'Digital assistant',
-                subtitle: 'System assistant setup and status',
+                subtitle: 'System assistant setup',
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/settings/assistant'),
               ),
               SettingsTile(
@@ -177,6 +178,7 @@ class SettingsScreen extends ConsumerWidget {
                 icon: Icons.terminal_rounded,
                 title: 'Diagnostic logs',
                 subtitle: 'Live connection events',
+                subtitleMaxLines: 1,
                 onTap: () => context.push('/settings/logs'),
               ),
             ],
@@ -189,33 +191,38 @@ class SettingsScreen extends ConsumerWidget {
                 grouped: true,
                 icon: Icons.privacy_tip_outlined,
                 title: 'Privacy & data',
-                subtitle: 'On-device storage and direct Gemini connection',
-                onTap: () => _showPrivacyDialog(context),
+                subtitle: 'View privacy policy',
+                subtitleMaxLines: 1,
+                onTap: () => _openPrivacyPolicy(context),
               ),
               SettingsTile(
                 grouped: true,
                 icon: Icons.description_outlined,
                 title: 'Open-source licenses',
-                subtitle: 'Third-party packages and attributions',
-                onTap: () => showLicensePage(
-                  context: context,
-                  applicationName: 'Velora AI',
-                  applicationVersion: 'v0.9.1',
-                  applicationLegalese: 'Powered by Google Gemini Live API',
-                ),
+                subtitle: 'Third-party package licenses',
+                subtitleMaxLines: 1,
+                onTap: () => context.push('/settings/licenses'),
               ),
             ],
           ),
           const SizedBox(height: 20),
           Center(
             child: Text(
-              'Velora AI · v0.9.1 · Powered by Google Gemini',
+              'Velora AI · v1.0.0 · Powered by Google Gemini',
               style: PageColors.of(context).caption,
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _openPrivacyPolicy(BuildContext context) async {
+    final url = Uri.parse('https://veloraai-app.web.app/privacy');
+    final launched = await launchUrl(url, mode: LaunchMode.externalApplication);
+    if (!launched && context.mounted) {
+      _showPrivacyDialog(context);
+    }
   }
 
   void _showPrivacyDialog(BuildContext context) {
@@ -324,15 +331,17 @@ class _ConnectionTestTileState extends ConsumerState<_ConnectionTestTile> {
     if (_testing) {
       subtitle = 'Checking Google…';
     } else if (result != null) {
-      subtitle = result.ok ? 'Google OK' : 'Failed';
+      subtitle = result.ok ? 'Connection verified' : 'Connection failed';
       statusColor = result.ok ? AppColors.success : AppColors.error;
     }
 
     return SettingsTile(
       grouped: true,
       icon: Icons.wifi_tethering_rounded,
+      iconSelected: result?.ok == true,
       title: 'Test connection',
-      subtitle: subtitle ?? 'Verify key',
+      subtitle: subtitle ?? 'Verify API key',
+      subtitleMaxLines: 1,
       trailing: _testing
           ? const SizedBox(
               width: 18,

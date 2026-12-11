@@ -152,10 +152,12 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
                 SettingsTile(
                   grouped: true,
                   icon: Icons.assistant_outlined,
+                  iconSelected: status.isDefaultAssistant,
                   title: 'Default digital assistant',
                   subtitle: status.isDefaultAssistant
-                      ? 'Velora is your active assistant'
-                      : 'Tap to set Velora as default',
+                      ? 'Active system assistant'
+                      : 'Tap to set as default',
+                  subtitleMaxLines: 1,
                   trailing: _StatusBadge(
                     ok: status.isDefaultAssistant,
                     okLabel: 'Default',
@@ -173,10 +175,12 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
                 SettingsTile(
                   grouped: true,
                   icon: Icons.mic_none_rounded,
+                  iconSelected: status.microphoneGranted,
                   title: 'Microphone access',
                   subtitle: status.microphoneGranted
-                      ? 'Allowed for voice sessions'
-                      : 'Required to start listening',
+                      ? 'Allowed for voice input'
+                      : 'Required for voice input',
+                  subtitleMaxLines: 1,
                   trailing: _StatusBadge(
                     ok: status.microphoneGranted,
                     okLabel: 'Allowed',
@@ -194,10 +198,12 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
                 SettingsTile(
                   grouped: true,
                   icon: Icons.notifications_none_rounded,
+                  iconSelected: status.notificationsEnabled,
                   title: 'Notifications',
                   subtitle: status.notificationsEnabled
-                      ? 'Enabled for background controls'
-                      : 'Required when panel is hidden',
+                      ? 'Enabled for background alerts'
+                      : 'Required for background alerts',
+                  subtitleMaxLines: 1,
                   trailing: _StatusBadge(
                     ok: status.notificationsEnabled,
                     okLabel: 'Enabled',
@@ -220,10 +226,12 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
                     return SettingsTile(
                       grouped: true,
                       icon: Icons.alarm_on_rounded,
+                      iconSelected: exactGranted,
                       title: 'Alarms & reminders',
                       subtitle: exactGranted
-                          ? 'Exact scheduling allowed for voice reminders'
-                          : 'Required on Android 14+ for timely reminders',
+                          ? 'Exact scheduling enabled'
+                          : 'Tap to allow exact alarms',
+                      subtitleMaxLines: 1,
                       trailing: _StatusBadge(
                         ok: exactGranted,
                         okLabel: 'Allowed',
@@ -243,10 +251,12 @@ class _DigitalAssistantScreenState extends ConsumerState<DigitalAssistantScreen>
                 SettingsTile(
                   grouped: true,
                   icon: Icons.key_rounded,
+                  iconSelected: apiKey.isNotEmpty,
                   title: 'Gemini API key',
                   subtitle: apiKey.isNotEmpty
-                      ? 'Configured'
-                      : 'Add your API key to connect',
+                      ? 'API key configured'
+                      : 'Add your key to connect',
+                  subtitleMaxLines: 1,
                   trailing: _StatusBadge(
                     ok: apiKey.isNotEmpty,
                     okLabel: 'Ready',
