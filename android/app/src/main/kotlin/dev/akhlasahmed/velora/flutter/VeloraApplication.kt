@@ -11,6 +11,7 @@ import io.flutter.embedding.engine.dart.DartExecutor
 class VeloraApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        ReminderAlarmReceiver.ensureChannel(this)
         val loader = FlutterInjector.instance().flutterLoader()
         if (!loader.initialized()) {
             loader.startInitialization(this)

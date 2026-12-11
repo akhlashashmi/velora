@@ -1,12 +1,8 @@
 package dev.akhlasahmed.velora.flutter
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import androidx.core.content.ContextCompat
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -25,14 +21,38 @@ object NativeToolChannel {
         methodChannel.setMethodCallHandler(::handleMethodCall)
     }
 
-    fun notifyReminderEvent(reminderId: Int, event: String, newTriggerAtMillis: Long?) {
+    fun notifyReminderEvent(
+        context: Context,
+        reminderId: Int,
+        event: String,
+        newTriggerAtMillis: Long?,
+    ) {
+        val activeChannel = channel
+        if (activeChannel == null) {
+            ReminderStorage.appendPendingEvent(
+                context = context.applicationContext,
+                reminderId = reminderId,
+                event = event,
+                triggerAtMillis = newTriggerAtMillis,
+            )
+            return
+        }
         val args = buildMap<String, Any> {
             put("id", reminderId)
             put("event", event)
             if (newTriggerAtMillis != null) put("triggerAtMillis", newTriggerAtMillis)
         }
         mainHandler.post {
-            channel?.invokeMethod("onReminderEvent", args)
+            try {
+                activeChannel.invokeMethod("onReminderEvent", args)
+            } catch (_: Exception) {
+                ReminderStorage.appendPendingEvent(
+                    context = context.applicationContext,
+                    reminderId = reminderId,
+                    event = event,
+                    triggerAtMillis = newTriggerAtMillis,
+                )
+            }
         }
     }
 
@@ -44,22 +64,16 @@ object NativeToolChannel {
     }
 
     fun getPermissionsStatus(context: Context): Map<String, Any> {
-        val notifPermGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
         val notificationsEnabled =
-            AssistantForegroundService.notificationsAvailable(context) && notifPermGranted
+            ReminderAlarmReceiver.reminderNotificationsAvailable(context)
 
         return mapOf(
             "supported" to true,
             "notificationsGranted" to notificationsEnabled,
             "exactAlarmsGranted" to ExactAlarmScheduler.canScheduleExactAlarms(context),
             "clockAppAvailable" to SystemAlarmBridge.isClockAppAvailable(context),
+            "contactsGranted" to ContactSearchBridge.hasContactsPermission(context),
+            "whatsappAvailable" to CommunicationBridge.isWhatsAppInstalled(context),
         )
     }
 
@@ -77,6 +91,25 @@ object NativeToolChannel {
 
             "requestExactAlarmPermission" -> {
                 result.success(ExactAlarmScheduler.openExactAlarmSettings(ctx))
+            }
+
+            "openAppSettings" -> {
+                result.success(ExactAlarmScheduler.openAppDetailsSettings(ctx))
+            }
+
+            "sendTestNotification" -> {
+                result.success(ReminderAlarmReceiver.showTestNotification(ctx, fromAlarm = false))
+            }
+
+            "scheduleTestReminder" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val delaySeconds = (args["delaySeconds"] as? Number)?.toInt() ?: 10
+                result.success(ExactAlarmScheduler.scheduleTestAlarm(ctx, delaySeconds))
+            }
+
+            "drainPendingReminderEvents" -> {
+                val events = ReminderStorage.drainPendingEvents(ctx).map { it.toMap() }
+                result.success(events)
             }
 
             "setSystemAlarm" -> {
@@ -109,6 +142,69 @@ object NativeToolChannel {
                     SystemAlarmBridge.openSystemAlarms(
                         context = ctx,
                         activity = AssistantCoordinator.currentActivity(),
+                    ),
+                )
+            }
+
+            "searchContacts" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val query = args["query"] as? String ?: ""
+                val limit = (args["limit"] as? Number)?.toInt() ?: 5
+                result.success(ContactSearchBridge.searchContacts(ctx, query, limit))
+            }
+
+            "openDialer" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val phoneNumber = args["phoneNumber"] as? String ?: ""
+                result.success(
+                    CommunicationBridge.openDialer(
+                        context = ctx,
+                        activity = AssistantCoordinator.currentActivity(),
+                        phoneNumber = phoneNumber,
+                    ),
+                )
+            }
+
+            "composeSms" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val phoneNumber = args["phoneNumber"] as? String ?: ""
+                val message = args["message"] as? String ?: ""
+                result.success(
+                    CommunicationBridge.composeSms(
+                        context = ctx,
+                        activity = AssistantCoordinator.currentActivity(),
+                        phoneNumber = phoneNumber,
+                        message = message,
+                    ),
+                )
+            }
+
+            "composeWhatsApp" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val phoneNumber = args["phoneNumber"] as? String ?: ""
+                val message = args["message"] as? String ?: ""
+                result.success(
+                    CommunicationBridge.composeWhatsApp(
+                        context = ctx,
+                        activity = AssistantCoordinator.currentActivity(),
+                        phoneNumber = phoneNumber,
+                        message = message,
+                    ),
+                )
+            }
+
+            "composeEmail" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                val to = args["to"] as? String ?: ""
+                val subject = args["subject"] as? String ?: ""
+                val body = args["body"] as? String ?: ""
+                result.success(
+                    CommunicationBridge.composeEmail(
+                        context = ctx,
+                        activity = AssistantCoordinator.currentActivity(),
+                        to = to,
+                        subject = subject,
+                        body = body,
                     ),
                 )
             }

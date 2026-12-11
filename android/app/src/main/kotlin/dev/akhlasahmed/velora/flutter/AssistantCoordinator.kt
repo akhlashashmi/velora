@@ -2,6 +2,7 @@ package dev.akhlasahmed.velora.flutter
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.app.role.RoleManager
 import android.content.ComponentName
@@ -23,6 +24,30 @@ import io.flutter.plugin.common.MethodChannel
 import java.lang.ref.WeakReference
 import java.util.UUID
 
+data class AssistantToolAction(
+    val callId: String,
+    val toolName: String,
+    val displayName: String,
+    val status: String,
+    val summary: String,
+    val confirmationId: String? = null,
+    val requiredActionType: String? = null,
+    val requiredActionLabel: String? = null,
+) {
+    companion object {
+        fun fromMap(map: Map<*, *>): AssistantToolAction = AssistantToolAction(
+            callId = map["callId"] as? String ?: "",
+            toolName = map["toolName"] as? String ?: "",
+            displayName = map["displayName"] as? String ?: "Action",
+            status = map["status"] as? String ?: "running",
+            summary = map["summary"] as? String ?: "",
+            confirmationId = map["confirmationId"] as? String,
+            requiredActionType = map["requiredActionType"] as? String,
+            requiredActionLabel = map["requiredActionLabel"] as? String,
+        )
+    }
+}
+
 data class AssistantPanelState(
     val invocationId: String? = null,
     val active: Boolean = false,
@@ -37,23 +62,31 @@ data class AssistantPanelState(
     val error: String? = null,
     val actionLabel: String? = null,
     val actionType: String? = null,
+    val toolActions: List<AssistantToolAction> = emptyList(),
 ) {
     companion object {
-        fun fromMap(map: Map<*, *>): AssistantPanelState = AssistantPanelState(
-            invocationId = map["invocationId"] as? String,
-            active = map["active"] as? Boolean ?: false,
-            callState = map["callState"] as? String ?: "disconnected",
-            muted = map["muted"] as? Boolean ?: false,
-            isPlaying = map["isPlaying"] as? Boolean ?: false,
-            audioLevel = (map["audioLevel"] as? Number)?.toDouble() ?: 0.0,
-            personaName = map["personaName"] as? String ?: "Companion",
-            voiceName = map["voiceName"] as? String ?: "Puck",
-            userCaption = map["userCaption"] as? String ?: "",
-            modelCaption = map["modelCaption"] as? String ?: "",
-            error = map["error"] as? String,
-            actionLabel = map["actionLabel"] as? String,
-            actionType = map["actionType"] as? String,
-        )
+        fun fromMap(map: Map<*, *>): AssistantPanelState {
+            val rawTools = map["toolActions"] as? List<*>
+            val parsedTools = rawTools?.mapNotNull { entry ->
+                (entry as? Map<*, *>)?.let { AssistantToolAction.fromMap(it) }
+            } ?: emptyList()
+            return AssistantPanelState(
+                invocationId = map["invocationId"] as? String,
+                active = map["active"] as? Boolean ?: false,
+                callState = map["callState"] as? String ?: "disconnected",
+                muted = map["muted"] as? Boolean ?: false,
+                isPlaying = map["isPlaying"] as? Boolean ?: false,
+                audioLevel = (map["audioLevel"] as? Number)?.toDouble() ?: 0.0,
+                personaName = map["personaName"] as? String ?: "Companion",
+                voiceName = map["voiceName"] as? String ?: "Puck",
+                userCaption = map["userCaption"] as? String ?: "",
+                modelCaption = map["modelCaption"] as? String ?: "",
+                error = map["error"] as? String,
+                actionLabel = map["actionLabel"] as? String,
+                actionType = map["actionType"] as? String,
+                toolActions = parsedTools,
+            )
+        }
     }
 }
 
@@ -63,6 +96,7 @@ object AssistantCoordinator {
     const val REQ_ROLE_ASSISTANT = 4101
     const val REQ_MIC_PERMISSION = 4102
     const val REQ_NOTIFICATION_PERMISSION = 4103
+    const val REQ_CONTACTS_PERMISSION = 4104
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var channel: MethodChannel? = null
@@ -74,11 +108,13 @@ object AssistantCoordinator {
     private var pendingRoleResult: MethodChannel.Result? = null
     private var pendingMicResult: MethodChannel.Result? = null
     private var pendingNotificationResult: MethodChannel.Result? = null
+    private var pendingContactsResult: MethodChannel.Result? = null
     private var pendingLaunchRoute: String? = null
     private var pendingForegroundStart: Pair<String, MethodChannel.Result>? = null
 
     private var sessionListener: ((AssistantPanelState) -> Unit)? = null
     var closeSessionPanel: (() -> Unit)? = null
+    var minimizeSessionPanel: (() -> Unit)? = null
     private var serviceListener: ((AssistantPanelState) -> Unit)? = null
 
     @Volatile
@@ -146,6 +182,7 @@ object AssistantCoordinator {
             error = null,
             actionLabel = null,
             actionType = null,
+            toolActions = emptyList(),
         )
         notifyListeners()
         dispatchToFlutter(
@@ -169,6 +206,32 @@ object AssistantCoordinator {
             return
         }
         dispatchToFlutter("endAssistantSession", mapOf("invocationId" to invocationId))
+    }
+
+    fun confirmToolAction(invocationId: String? = activeInvocationId, confirmationId: String) {
+        if (invocationId != null && activeInvocationId != null && invocationId != activeInvocationId) {
+            return
+        }
+        dispatchToFlutter(
+            "confirmToolAction",
+            mapOf(
+                "invocationId" to invocationId,
+                "confirmationId" to confirmationId,
+            ),
+        )
+    }
+
+    fun cancelToolAction(invocationId: String? = activeInvocationId, confirmationId: String) {
+        if (invocationId != null && activeInvocationId != null && invocationId != activeInvocationId) {
+            return
+        }
+        dispatchToFlutter(
+            "cancelToolAction",
+            mapOf(
+                "invocationId" to invocationId,
+                "confirmationId" to confirmationId,
+            ),
+        )
     }
 
     fun closeVoiceSession(invocationId: String) {
@@ -199,14 +262,29 @@ object AssistantCoordinator {
         }
     }
 
-    fun openMainApp(context: Context, route: String = "/home") {
+    fun openMainApp(
+        context: Context,
+        route: String = "/home",
+        smoothTransition: Boolean = true,
+    ) {
         val appCtx = context.applicationContext
-        navigateToRoute(route)
         val intent = Intent(appCtx, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             putExtra(EXTRA_ROUTE, route)
         }
-        appCtx.startActivity(intent)
+        if (smoothTransition) {
+            val opts = ActivityOptions.makeCustomAnimation(
+                appCtx,
+                android.R.anim.fade_in,
+                0,
+            )
+            appCtx.startActivity(intent, opts.toBundle())
+        } else {
+            appCtx.startActivity(intent)
+        }
     }
 
     fun handleActivityResult(requestCode: Int, resultCode: Int) {
@@ -230,6 +308,11 @@ object AssistantCoordinator {
             REQ_NOTIFICATION_PERMISSION -> {
                 pendingNotificationResult?.success(granted)
                 pendingNotificationResult = null
+            }
+            REQ_CONTACTS_PERMISSION -> {
+                pendingContactsResult?.success(granted)
+                pendingContactsResult = null
+                appContext?.let { NativeToolChannel.notifyPermissionStateChanged(it) }
             }
         }
     }
@@ -313,6 +396,7 @@ object AssistantCoordinator {
             }
             "requestMicrophonePermission" -> requestMicrophonePermission(result)
             "requestNotificationPermission" -> requestNotificationPermission(result)
+            "requestContactsPermission" -> requestContactsPermission(result)
             "openAppNotificationSettings" -> {
                 result.success(openNotificationSettingsInternal(ctx))
             }
@@ -359,6 +443,17 @@ object AssistantCoordinator {
                     notifyListeners()
                 }
                 result.success(true)
+            }
+            "openMainApp" -> {
+                val args = call.arguments as? Map<*, *>
+                val route = (args?.get("route") as? String)?.takeIf { it.startsWith("/") } ?: "/home"
+                if (ctx != null) {
+                    minimizeSessionPanel?.invoke()
+                    openMainApp(ctx, route)
+                    result.success(true)
+                } else {
+                    result.success(false)
+                }
             }
             "stopForegroundService" -> {
                 if (ctx != null) {
@@ -449,6 +544,26 @@ object AssistantCoordinator {
             activity,
             arrayOf(Manifest.permission.POST_NOTIFICATIONS),
             REQ_NOTIFICATION_PERMISSION,
+        )
+    }
+
+    private fun requestContactsPermission(result: MethodChannel.Result) {
+        val activity = activityRef?.get()
+        val ctx = activity ?: appContext
+        if (ctx != null && ContactSearchBridge.hasContactsPermission(ctx)) {
+            result.success(true)
+            return
+        }
+        if (activity == null) {
+            result.success(false)
+            return
+        }
+        pendingContactsResult?.success(false)
+        pendingContactsResult = result
+        ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(Manifest.permission.READ_CONTACTS),
+            REQ_CONTACTS_PERMISSION,
         )
     }
 

@@ -52,14 +52,24 @@ object SystemAlarmBridge {
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         val isLocked = keyguard?.isKeyguardLocked == true
 
+        val successMsg = if (skipUi) {
+            if (!label.isNullOrBlank()) {
+                "Set system Clock alarm for $formattedTime ($label)."
+            } else {
+                "Set system Clock alarm for $formattedTime."
+            }
+        } else {
+            "Opened your device Clock app for $formattedTime."
+        }
+
         if (activity != null && !isLocked) {
             try {
                 activity.startActivity(intent)
                 return mapOf(
                     "ok" to true,
-                    "launchedClockUi" to true,
+                    "launchedClockUi" to !skipUi,
                     "fallbackNotificationPosted" to false,
-                    "message" to "Opened your device Clock app for $formattedTime.",
+                    "message" to successMsg,
                 )
             } catch (_: SecurityException) {
             } catch (_: ActivityNotFoundException) {
@@ -79,9 +89,9 @@ object SystemAlarmBridge {
                 context.startActivity(intent)
                 return mapOf(
                     "ok" to true,
-                    "launchedClockUi" to true,
+                    "launchedClockUi" to !skipUi,
                     "fallbackNotificationPosted" to false,
-                    "message" to "Opened your device Clock app for $formattedTime.",
+                    "message" to successMsg,
                 )
             } catch (_: Exception) {
             }
@@ -150,7 +160,7 @@ object SystemAlarmBridge {
             "Tap to open your Clock app and save the $formattedTime alarm."
         }
         val notification = NotificationCompat.Builder(context, ReminderAlarmReceiver.CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_velora)
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
