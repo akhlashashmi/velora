@@ -23,6 +23,21 @@ enum ToolPermission {
   notifications,
   exactAlarms,
   systemClockApp,
+  contacts,
+}
+
+/// Human-readable preview shown in the inline confirmation UI and returned to
+/// the model when a mutating tool pauses for user confirmation.
+class ToolConfirmationPreview {
+  final String title;
+  final String subtitle;
+  final String summary;
+
+  const ToolConfirmationPreview({
+    required this.title,
+    required this.subtitle,
+    required this.summary,
+  });
 }
 
 /// Type-safe JSON Schema definition for a single tool parameter.
@@ -238,13 +253,45 @@ abstract class AgentTool {
   String get displayName;
   String get category;
   String get description;
-  ToolBehavior get behavior => ToolBehavior.nonBlocking;
+
+  /// Blocking by default so the model observes real tool results before speaking.
+  ToolBehavior get behavior => ToolBehavior.blocking;
+
   ToolSafetyTier get safetyTier;
+
+  /// Mutating and external actions pause for user confirmation by default.
+  bool get requiresConfirmation => safetyTier != ToolSafetyTier.readOnly;
+
   List<ToolPermission> get requiredPermissions => const [];
   Duration get timeout => const Duration(seconds: 10);
   bool get enabledByDefault => true;
   bool get isSupported => true;
+
+  /// When true, this built-in read-only tool remains available even when
+  /// user-controlled Agent Tools are turned off (e.g., safe in-app screen
+  /// navigation) and is excluded from the user-configurable Agent Tools list.
+  bool get alwaysAvailable => false;
   Map<String, ToolParamSpec> get parameters;
+
+  /// Optional semantic check run BEFORE staging a confirmation prompt
+  /// (e.g. rejecting past timestamps before asking the user to confirm).
+  ToolResult? preflightValidate(
+    Map<String, dynamic> validatedArgs,
+    AgentContext context,
+  ) =>
+      null;
+
+  /// Builds a concise, human-readable preview for confirmation cards and the
+  /// model's natural-language confirmation question.
+  ToolConfirmationPreview buildConfirmationPreview(
+    Map<String, dynamic> validatedArgs,
+  ) {
+    return ToolConfirmationPreview(
+      title: displayName,
+      subtitle: 'Confirm action',
+      summary: 'Run $displayName',
+    );
+  }
 
   ToolDeclaration get declaration => ToolDeclaration(
         name: name,

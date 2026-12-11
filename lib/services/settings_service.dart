@@ -17,8 +17,10 @@ class SettingsService {
   static const _selectedPersonaKey = 'selected_persona_id';
   static const _customPersonasKey = 'custom_personas';
   static const _onboardingSeenKey = 'onboarding_seen';
+  static const _agentIntroSeenKey = 'agent_feature_intro_v1_seen';
   static const _agentToolsEnabledKey = 'agent_tools_enabled';
   static const _disabledToolIdsKey = 'disabled_tool_ids';
+  static const _toolConfirmationOverridesKey = 'tool_confirmation_overrides';
 
   final FlutterSecureStorage _secureStorage;
 
@@ -57,9 +59,25 @@ class SettingsService {
     }
 
     final hasSeenOnboarding = prefs.getBool(_onboardingSeenKey) ?? false;
+    final hasSeenAgentIntro = prefs.getBool(_agentIntroSeenKey) ?? false;
     final agentToolsEnabled = prefs.getBool(_agentToolsEnabledKey) ?? true;
     final disabledToolIds =
         prefs.getStringList(_disabledToolIdsKey) ?? const <String>[];
+    final toolConfirmationOverrides = <String, bool>{};
+    final rawConfirmOverrides = prefs.getString(_toolConfirmationOverridesKey);
+    if (rawConfirmOverrides != null && rawConfirmOverrides.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawConfirmOverrides);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            if (entry.key is String && entry.value is bool) {
+              toolConfirmationOverrides[entry.key as String] =
+                  entry.value as bool;
+            }
+          }
+        }
+      } catch (_) {}
+    }
 
     final hasKey = apiKey != null && apiKey.trim().isNotEmpty;
     developer.log(
@@ -76,8 +94,10 @@ class SettingsService {
       selectedPersonaId: selectedPersonaId,
       customPersonas: customPersonas,
       hasSeenOnboarding: hasSeenOnboarding,
+      hasSeenAgentIntro: hasSeenAgentIntro,
       agentToolsEnabled: agentToolsEnabled,
       disabledToolIds: disabledToolIds,
+      toolConfirmationOverrides: toolConfirmationOverrides,
     );
   }
 
@@ -201,6 +221,11 @@ class SettingsService {
     await prefs.setString(_customPersonasKey, jsonEncode(jsonList));
   }
 
+  Future<void> saveAgentIntroSeen(bool seen) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_agentIntroSeenKey, seen);
+  }
+
   Future<void> saveOnboardingSeen(bool seen) async {
     developer.log(
       'Saving onboarding_seen=$seen to SharedPreferences',
@@ -218,6 +243,11 @@ class SettingsService {
   Future<void> saveDisabledToolIds(List<String> ids) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(_disabledToolIdsKey, ids);
+  }
+
+  Future<void> saveToolConfirmationOverrides(Map<String, bool> overrides) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_toolConfirmationOverridesKey, jsonEncode(overrides));
   }
 
   Future<void> saveModelId(String modelId) async {

@@ -198,9 +198,20 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   Future<void> markOnboardingSeen() async {
-    await ref.read(settingsServiceProvider).saveOnboardingSeen(true);
+    final service = ref.read(settingsServiceProvider);
+    await service.saveOnboardingSeen(true);
+    await service.saveAgentIntroSeen(true);
     if (!ref.mounted) return;
-    state = state.copyWith(hasSeenOnboarding: true);
+    state = state.copyWith(
+      hasSeenOnboarding: true,
+      hasSeenAgentIntro: true,
+    );
+  }
+
+  Future<void> markAgentIntroSeen() async {
+    await ref.read(settingsServiceProvider).saveAgentIntroSeen(true);
+    if (!ref.mounted) return;
+    state = state.copyWith(hasSeenAgentIntro: true);
   }
 
   Future<void> resetOnboarding() async {
@@ -225,6 +236,19 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await ref.read(settingsServiceProvider).saveDisabledToolIds(updated);
     if (!ref.mounted) return;
     state = state.copyWith(disabledToolIds: updated);
+  }
+
+  Future<void> setToolRequiresConfirmation(
+    String toolId,
+    bool requiresConfirmation,
+  ) async {
+    final updated = Map<String, bool>.from(state.toolConfirmationOverrides);
+    updated[toolId] = requiresConfirmation;
+    await ref
+        .read(settingsServiceProvider)
+        .saveToolConfirmationOverrides(updated);
+    if (!ref.mounted) return;
+    state = state.copyWith(toolConfirmationOverrides: updated);
   }
 }
 
@@ -254,6 +278,10 @@ final hasSeenOnboardingProvider = Provider<bool>((ref) {
   return ref.watch(settingsProvider).hasSeenOnboarding;
 });
 
+final hasSeenAgentIntroProvider = Provider<bool>((ref) {
+  return ref.watch(settingsProvider).hasSeenAgentIntro;
+});
+
 final agentToolsEnabledProvider = Provider<bool>((ref) {
   return ref.watch(settingsProvider.select((s) => s.agentToolsEnabled));
 });
@@ -261,6 +289,12 @@ final agentToolsEnabledProvider = Provider<bool>((ref) {
 final disabledToolIdsProvider = Provider<Set<String>>((ref) {
   return ref.watch(
     settingsProvider.select((s) => s.disabledToolIds.toSet()),
+  );
+});
+
+final toolConfirmationOverridesProvider = Provider<Map<String, bool>>((ref) {
+  return ref.watch(
+    settingsProvider.select((s) => s.toolConfirmationOverrides),
   );
 });
 

@@ -12,12 +12,26 @@ class TranscriptEntry {
   final Speaker speaker;
   final String text;
   final DateTime timestamp;
+  final List<AgentActionRecord> actions;
 
   const TranscriptEntry({
     required this.speaker,
     required this.text,
     required this.timestamp,
+    this.actions = const [],
   });
+
+  TranscriptEntry copyWith({
+    String? text,
+    List<AgentActionRecord>? actions,
+  }) {
+    return TranscriptEntry(
+      speaker: speaker,
+      text: text ?? this.text,
+      timestamp: timestamp,
+      actions: actions ?? this.actions,
+    );
+  }
 }
 
 /// Visual phase for the glowing orb and status header.

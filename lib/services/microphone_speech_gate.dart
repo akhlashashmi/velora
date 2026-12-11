@@ -3,13 +3,28 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// Filters microphone input in 40 ms frames of 16 kHz mono PCM16.
+///
+/// Uses a generous pre-roll ring buffer (560 ms) and consonant-aware onset
+/// detection so the start of the user's speech is never clipped—especially
+/// during barge-in while the assistant is still speaking.
 class MicrophoneSpeechGate {
   static const frameBytes = 1280;
-  static const _leadInFrames = 6;
-  static const _endAfterFrames = 12;
-  static const _rawTailFrames = 6;
-  static const _minimumRms = 55.0;
-  static const _bargeInMinimumRms = 160.0;
+
+  /// 14 frames * 40 ms = 560 ms pre-roll ring buffer so soft consonants and
+  /// word onsets before pitch lock are preserved in full.
+  static const _leadInFrames = 14;
+
+  /// 20 frames * 40 ms = 800 ms of quiet before closing the turn so natural
+  /// mid-sentence breaths never prematurely cut off the user.
+  static const _endAfterFrames = 20;
+
+  /// 10 frames * 40 ms = 400 ms of raw audio tail after last voiced frame so
+  /// trailing consonants and soft endings remain crisp.
+  static const _rawTailFrames = 10;
+
+  static const _minimumRms = 48.0;
+  static const _bargeInMinimumRms = 240.0;
+  static const _strongUnvoicedBargeInRms = 420.0;
 
   final _leadIn = Queue<({Uint8List pcm, bool voiced})>();
   final _silence = Uint8List(frameBytes);
@@ -18,17 +33,32 @@ class MicrophoneSpeechGate {
   bool _open = false;
   int _quietFrames = 0;
 
+  bool get isOpen => _open;
+
   void addFrame(
     Uint8List pcm, {
     required bool assistantSpeaking,
     required void Function(Uint8List) send,
     void Function()? onSpeechEnd,
+    void Function()? onBargeIn,
   }) {
     final rms = _measureRms(pcm);
-    final ratio = assistantSpeaking ? 3.5 : (_open ? 1.35 : 1.85);
+    final ratio = assistantSpeaking ? 4.2 : (_open ? 1.3 : 1.75);
     final floor = assistantSpeaking ? _bargeInMinimumRms : _minimumRms;
     final threshold = math.max(floor, _noiseRms * ratio);
-    final voiced = rms >= threshold && _hasVoicePeriod();
+
+    final hasPitch = rms >= threshold && _hasVoicePeriod(
+      minCorrelation: assistantSpeaking ? 0.42 : 0.34,
+    );
+    // Catch strong unvoiced starts/plosives ("Stop!", "Set!", "Cancel!") that
+    // have high energy before vocal-cord periodicity locks in.
+    // Keep the unvoiced fast path for playback interruption, but rely on
+    // voiced confirmation for normal capture so clicks and broadband noise
+    // cannot open a user turn. Consonant lead-ins remain buffered until a
+    // voiced frame confirms speech.
+    final strongOnset = assistantSpeaking &&
+        rms >= math.max(_strongUnvoicedBargeInRms, _noiseRms * 6.0);
+    final voiced = hasPitch || strongOnset;
 
     if (_open) {
       _quietFrames = voiced ? 0 : _quietFrames + 1;
@@ -37,7 +67,7 @@ class MicrophoneSpeechGate {
         return;
       }
       // Keep consonants and short speech gaps. Silence replaces the longer
-      // tail so the room noise can't be mistaken for the end of a sentence.
+      // tail so steady room noise does not hold the turn open indefinitely.
       send(_quietFrames <= _rawTailFrames ? pcm : _silence);
       return;
     }
@@ -48,11 +78,40 @@ class MicrophoneSpeechGate {
       final background = math.min(rms, _noiseRms * 2);
       _noiseRms += (background - _noiseRms) * 0.08;
     }
+
     _leadIn.addLast((pcm: pcm, voiced: voiced));
     if (_leadIn.length > _leadInFrames) _leadIn.removeFirst();
 
-    if (!voiced || _leadIn.where((frame) => frame.voiced).length < 2) return;
+    if (!voiced) return;
+
+    if (assistantSpeaking) {
+      // Require 3 consecutive voiced frames (120 ms) during playback so
+      // speaker echo bursts never trigger false barge-in interruptions.
+      var consecutiveVoiced = 0;
+      for (final frame in _leadIn.toList().reversed) {
+        if (frame.voiced) {
+          consecutiveVoiced++;
+        } else {
+          break;
+        }
+      }
+      if (consecutiveVoiced < 3) return;
+    } else {
+      final voicedCount = _leadIn.where((frame) => frame.voiced).length;
+      final immediateOpen = rms >= threshold * 1.65;
+      if (voicedCount < 2 && !immediateOpen) return;
+    }
+
     _open = true;
+    _quietFrames = 0;
+
+    // Trigger immediate local playback cut-off on barge-in BEFORE flushing
+    // pre-roll frames so the speaker stops at ~0 ms instead of waiting for
+    // a server round-trip.
+    if (assistantSpeaking) {
+      onBargeIn?.call();
+    }
+
     for (final frame in _leadIn) {
       send(frame.pcm);
     }
@@ -96,7 +155,7 @@ class MicrophoneSpeechGate {
     );
   }
 
-  bool _hasVoicePeriod() {
+  bool _hasVoicePeriod({double minCorrelation = 0.34}) {
     // Look for a local autocorrelation peak at a human pitch (80–500 Hz).
     // Broadband noise lacks this pattern and low mains hum peaks below it.
     var previous = 1.0;
@@ -116,7 +175,9 @@ class MicrophoneSpeechGate {
       }
       final energy = math.sqrt(leftEnergy * rightEnergy);
       final correlation = energy == 0 ? 0.0 : dot / energy;
-      if (rising && previous >= 0.38 && correlation <= previous) return true;
+      if (rising && previous >= minCorrelation && correlation <= previous) {
+        return true;
+      }
       rising = correlation > previous;
       previous = correlation;
     }

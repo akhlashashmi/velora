@@ -55,6 +55,7 @@ class AudioService {
 
   int? _carryByte; // keeps 16-bit samples aligned if a chunk has an odd length
   bool _flushing = false;
+  Duration _suppressPlaybackUntil = Duration.zero;
 
   bool get isMuted => _isMuted;
   bool get isAudioSupported => _audioSupported;
@@ -117,6 +118,7 @@ class AudioService {
   Future<void> startRecording(
     void Function(Uint8List chunk) onAudioChunk, {
     VoidCallback? onGateClosed,
+    VoidCallback? onBargeIn,
   }) => _queueCaptureOperation(() async {
     await _stopRecording();
     if (_disposed) return;
@@ -187,6 +189,11 @@ class AudioService {
               assistantSpeaking: isPlaying.value,
               send: onAudioChunk,
               onSpeechEnd: onGateClosed,
+              onBargeIn: () {
+                if (!allowBargeIn) return;
+                unawaited(clearBuffer(fromBargeIn: true));
+                onBargeIn?.call();
+              },
             );
           } catch (e) {
             AppLogger.log(
@@ -306,8 +313,9 @@ class AudioService {
       }
     }
 
-    // If resetting buffer during an interruption, immediately drop in-flight chunks
-    if (_flushing) {
+    // If resetting buffer during an interruption or within the immediate local
+    // barge-in tail window, drop trailing packets from the interrupted turn.
+    if (_flushing || _clock.elapsed < _suppressPlaybackUntil) {
       return;
     }
     _extendPlaybackClock(sampleCount);
@@ -352,11 +360,19 @@ class AudioService {
   }
 
   /// Drops everything queued for playback immediately (barge-in / hang up).
-  Future<void> clearBuffer() async {
+  Future<void> clearBuffer({bool fromBargeIn = false}) async {
     if (_disposed) return;
-    AppLogger.log('AudioManager', 'Resetting PCM playback buffer for interruption.');
+    final now = _clock.elapsed;
+    final hadQueuedAudio = isPlaying.value || _playbackEnd > now;
+    if (fromBargeIn) {
+      // Drop any late in-flight packets from the interrupted turn for 280 ms.
+      _suppressPlaybackUntil = now + const Duration(milliseconds: 280);
+    } else {
+      // Server confirmed interruption; allow the next fresh assistant turn.
+      _suppressPlaybackUntil = Duration.zero;
+    }
     _carryByte = null;
-    _playbackEnd = _clock.elapsed;
+    _playbackEnd = now;
     _playbackTimer?.cancel();
     _playbackTimer = null;
     if (isPlaying.value) isPlaying.value = false;
@@ -364,7 +380,10 @@ class AudioService {
     _decayTimer?.cancel();
     _decayTimer = null;
 
-    if (!_audioSupported || !_playerReady || _flushing) return;
+    if (!hadQueuedAudio || !_audioSupported || !_playerReady || _flushing) {
+      return;
+    }
+    AppLogger.log('AudioManager', 'Resetting PCM playback buffer for interruption.');
     _flushing = true;
     try {
       await FlutterPcmSound.setup(

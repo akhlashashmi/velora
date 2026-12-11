@@ -1,3 +1,4 @@
+import 'agent_orchestrator.dart';
 import 'agent_tool.dart';
 
 /// Central modular catalog of agent capabilities.
@@ -21,14 +22,32 @@ class ToolRegistry {
 
   List<AgentTool> get all => List.unmodifiable(_tools.values);
 
+  /// Tools that appear in the user-facing Agent Tools settings screen.
+  List<AgentTool> get userConfigurableTools => _tools.values
+      .where((tool) => !tool.alwaysAvailable)
+      .toList(growable: false);
+
+  bool isToolEnabled(
+    String toolName, {
+    required bool agentEnabled,
+    required Set<String> disabledToolIds,
+  }) {
+    final tool = _tools[toolName];
+    if (tool == null || !tool.isSupported) return false;
+    if (tool.alwaysAvailable) return true;
+    return agentEnabled && !disabledToolIds.contains(tool.name);
+  }
+
   List<AgentTool> activeTools({
     bool agentEnabled = true,
     Set<String> disabledToolIds = const {},
   }) {
-    if (!agentEnabled) return const [];
     return _tools.values
         .where(
-          (tool) => tool.isSupported && !disabledToolIds.contains(tool.name),
+          (tool) =>
+              tool.isSupported &&
+              (tool.alwaysAvailable ||
+                  (agentEnabled && !disabledToolIds.contains(tool.name))),
         )
         .toList(growable: false);
   }
@@ -37,12 +56,14 @@ class ToolRegistry {
     bool agentEnabled = true,
     Set<String> disabledToolIds = const {},
   }) {
+    final active = activeTools(
+      agentEnabled: agentEnabled,
+      disabledToolIds: disabledToolIds,
+    );
+    final hasConfirmationTools = active.any((t) => t.requiresConfirmation);
     return [
-      for (final tool in activeTools(
-        agentEnabled: agentEnabled,
-        disabledToolIds: disabledToolIds,
-      ))
-        tool.declaration.toGeminiJson(),
+      for (final tool in active) tool.declaration.toGeminiJson(),
+      if (hasConfirmationTools) ...AgentOrchestrator.confirmationToolDeclarations,
     ];
   }
 }

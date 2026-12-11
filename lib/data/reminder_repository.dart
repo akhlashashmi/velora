@@ -4,19 +4,33 @@ import '../agent/core/agent_tool.dart';
 import '../agent/core/permission_coordinator.dart';
 import 'database.dart';
 
+/// Sentinel timestamp stored for reference-only tasks (no scheduled alert)
+/// so unified Tasks + Reminders work cleanly without requiring a DB schema migration.
+final DateTime kNoAlertTriggerSentinel = DateTime.utc(9999, 12, 31, 23, 59);
+
+extension ReminderTaskExtension on Reminder {
+  /// `true` when this item has a scheduled notification time.
+  bool get hasAlert => triggerAt.year < 9999;
+
+  /// `true` when this item is a reference-only task without a notification alert.
+  bool get isTaskOnly => !hasAlert;
+}
+
 class ReminderCreateOutcome {
   final Reminder reminder;
   final ToolResult? permissionError;
+  final bool deduplicated;
 
   const ReminderCreateOutcome({
     required this.reminder,
     this.permissionError,
+    this.deduplicated = false,
   });
 
   bool get scheduledExact => permissionError == null;
 }
 
-/// Manages local reminders in Drift and synchronizes OS exact alarms.
+/// Manages local tasks and timed reminders in Drift and synchronizes OS exact alarms.
 class ReminderRepository {
   ReminderRepository(this._db, this._bridge, this._permissions);
 
@@ -46,15 +60,69 @@ class ReminderRepository {
         .getSingleOrNull();
   }
 
+  /// Creates either a timed reminder (when [triggerAt] is non-null) or a
+  /// reference-only task (when [triggerAt] is null, requiring no alarm permissions).
+  ///
+  /// Idempotent against accidental duplicate submissions: if an active
+  /// (non-completed) item with the same normalized title and matching trigger
+  /// time (within 60 seconds, or both task-only) already exists, returns the
+  /// existing record cleanly instead of inserting a duplicate.
   Future<ReminderCreateOutcome> createReminder({
     required String title,
-    required DateTime triggerAt,
+    DateTime? triggerAt,
     String notes = '',
     ReminderRepeatRule repeatRule = ReminderRepeatRule.none,
     int? conversationId,
     DateTime? now,
   }) async {
     final ts = now ?? DateTime.now();
+    final trimmedTitle = title.trim();
+    final normalizedTitle = trimmedTitle.toLowerCase();
+    final isTaskOnly = triggerAt == null;
+
+    // Semantic idempotency check against active reminders/tasks.
+    final activeItems = await listReminders(includeCompleted: false);
+    for (final existing in activeItems) {
+      if (existing.title.trim().toLowerCase() != normalizedTitle) continue;
+      if (isTaskOnly && existing.isTaskOnly) {
+        return ReminderCreateOutcome(reminder: existing, deduplicated: true);
+      }
+      if (!isTaskOnly &&
+          existing.hasAlert &&
+          existing.triggerAt.difference(triggerAt).abs() <=
+              const Duration(minutes: 1)) {
+        final permError = await _permissions.checkPermissions([
+          ToolPermission.notifications,
+          ToolPermission.exactAlarms,
+        ]);
+        if (permError == null) {
+          await _armNativeAlarm(existing);
+        }
+        return ReminderCreateOutcome(
+          reminder: existing,
+          permissionError: permError,
+          deduplicated: true,
+        );
+      }
+    }
+
+    if (isTaskOnly) {
+      final id = await _db.into(_db.reminders).insert(
+            RemindersCompanion.insert(
+              title: trimmedTitle,
+              notes: Value(notes),
+              triggerAt: kNoAlertTriggerSentinel,
+              repeatRule: const Value(ReminderRepeatRule.none),
+              status: const Value(ReminderStatus.scheduled),
+              createdAt: ts,
+              updatedAt: ts,
+              conversationId: Value(conversationId),
+            ),
+          );
+      final created = (await getById(id))!;
+      return ReminderCreateOutcome(reminder: created);
+    }
+
     final permError = await _permissions.checkPermissions([
       ToolPermission.notifications,
       ToolPermission.exactAlarms,
@@ -66,7 +134,7 @@ class ReminderRepository {
 
     final id = await _db.into(_db.reminders).insert(
           RemindersCompanion.insert(
-            title: title,
+            title: trimmedTitle,
             notes: Value(notes),
             triggerAt: triggerAt,
             repeatRule: Value(repeatRule),
@@ -79,6 +147,11 @@ class ReminderRepository {
 
     final created = (await getById(id))!;
     if (permError != null) {
+      // If notifications are granted but exact alarms are not, still arm the
+      // Android Tier-2 inexact fallback alarm so the reminder can still fire.
+      if (permError.errorCode == 'EXACT_ALARM_PERMISSION_REQUIRED') {
+        await _armNativeAlarm(created);
+      }
       return ReminderCreateOutcome(reminder: created, permissionError: permError);
     }
 
@@ -93,7 +166,7 @@ class ReminderRepository {
           requiredActionType: 'exactAlarmPermission',
           requiredActionLabel: 'Allow exact alarms',
           message:
-              'Reminder "$title" was saved, but exact alarm permission is needed to ring at the scheduled time.',
+              'Reminder "$trimmedTitle" was saved, but exact alarm permission is needed to ring at the scheduled time.',
         ),
       );
     }
@@ -106,6 +179,7 @@ class ReminderRepository {
     String? title,
     String? notes,
     DateTime? triggerAt,
+    bool clearAlert = false,
     ReminderRepeatRule? repeatRule,
     DateTime? now,
   }) async {
@@ -115,8 +189,29 @@ class ReminderRepository {
     final ts = now ?? DateTime.now();
     final nextTitle = title ?? existing.title;
     final nextNotes = notes ?? existing.notes;
-    final nextTrigger = triggerAt ?? existing.triggerAt;
-    final nextRepeat = repeatRule ?? existing.repeatRule;
+    final nextTrigger = clearAlert
+        ? kNoAlertTriggerSentinel
+        : (triggerAt ?? existing.triggerAt);
+    final nextHasAlert = nextTrigger.year < 9999;
+    final nextRepeat = nextHasAlert
+        ? (repeatRule ?? existing.repeatRule)
+        : ReminderRepeatRule.none;
+
+    if (!nextHasAlert) {
+      await (_db.update(_db.reminders)..where((r) => r.id.equals(id))).write(
+        RemindersCompanion(
+          title: Value(nextTitle),
+          notes: Value(nextNotes),
+          triggerAt: Value(kNoAlertTriggerSentinel),
+          repeatRule: const Value(ReminderRepeatRule.none),
+          status: const Value(ReminderStatus.scheduled),
+          updatedAt: Value(ts),
+        ),
+      );
+      await _bridge.cancelReminderAlarm(id);
+      final updated = (await getById(id))!;
+      return ReminderCreateOutcome(reminder: updated);
+    }
 
     final permError = await _permissions.checkPermissions([
       ToolPermission.notifications,
@@ -139,6 +234,9 @@ class ReminderRepository {
 
     final updated = (await getById(id))!;
     if (permError != null) {
+      if (permError.errorCode == 'EXACT_ALARM_PERMISSION_REQUIRED') {
+        await _armNativeAlarm(updated);
+      }
       return ReminderCreateOutcome(reminder: updated, permissionError: permError);
     }
 
@@ -152,6 +250,18 @@ class ReminderRepository {
     await _setStatus(id, ReminderStatus.completed, now ?? DateTime.now());
     await _bridge.cancelReminderAlarm(id);
     return getById(id);
+  }
+
+  Future<Reminder?> reopenReminder(int id, {DateTime? now}) async {
+    final existing = await getById(id);
+    if (existing == null) return null;
+    final ts = now ?? DateTime.now();
+    await _setStatus(id, ReminderStatus.scheduled, ts);
+    final updated = await getById(id);
+    if (updated != null && updated.hasAlert && updated.triggerAt.isAfter(ts)) {
+      await _armNativeAlarm(updated);
+    }
+    return updated;
   }
 
   Future<ReminderCreateOutcome?> snoozeReminder(
@@ -177,6 +287,28 @@ class ReminderRepository {
     return false;
   }
 
+  /// Reconciles background reminder events that fired while Flutter was closed,
+  /// activates any pending-permission reminders, and re-syncs OS alarms.
+  Future<void> reconcileWithNativeStorage({DateTime? now}) async {
+    final pendingEvents = await _bridge.drainPendingReminderEvents();
+    for (final ev in pendingEvents) {
+      final id = (ev['id'] as num?)?.toInt();
+      final event = ev['event'] as String?;
+      final rawMillis = (ev['triggerAtMillis'] as num?)?.toInt();
+      if (id != null && event != null) {
+        await handleNativeReminderEvent(
+          id,
+          event,
+          rawMillis == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(rawMillis),
+        );
+      }
+    }
+    await activatePendingPermissionReminders(now: now);
+    await syncAllScheduledAlarms();
+  }
+
   /// Arms any reminders that were waiting for Notifications / Exact Alarms permission.
   Future<int> activatePendingPermissionReminders({DateTime? now}) async {
     final permError = await _permissions.checkPermissions([
@@ -194,6 +326,10 @@ class ReminderRepository {
 
     var activated = 0;
     for (final item in pending) {
+      if (item.isTaskOnly) {
+        await _setStatus(item.id, ReminderStatus.scheduled, ts);
+        continue;
+      }
       if (item.triggerAt.isBefore(ts) &&
           item.repeatRule == ReminderRepeatRule.none) {
         await _setStatus(item.id, ReminderStatus.completed, ts);
@@ -220,17 +356,18 @@ class ReminderRepository {
 
   Future<void> syncAllScheduledAlarms() async {
     final active = await (_db.select(_db.reminders)
-          ..where((r) => r.status.equals(ReminderStatus.scheduled.index)))
+          ..where((r) => r.status.isNotValue(ReminderStatus.completed.index)))
         .get();
     await _bridge.syncScheduledReminders([
       for (final item in active)
-        {
-          'id': item.id,
-          'title': item.title,
-          'notes': item.notes,
-          'triggerAtMillis': item.triggerAt.millisecondsSinceEpoch,
-          'repeatRule': item.repeatRule.name,
-        },
+        if (item.hasAlert)
+          {
+            'id': item.id,
+            'title': item.title,
+            'notes': item.notes,
+            'triggerAtMillis': item.triggerAt.millisecondsSinceEpoch,
+            'repeatRule': item.repeatRule.name,
+          },
     ]);
   }
 
@@ -262,6 +399,7 @@ class ReminderRepository {
   }
 
   Future<bool> _armNativeAlarm(Reminder item) {
+    if (item.isTaskOnly) return Future.value(true);
     return _bridge.scheduleReminderAlarm(
       reminderId: item.id,
       title: item.title,

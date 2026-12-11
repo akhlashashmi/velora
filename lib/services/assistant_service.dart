@@ -164,6 +164,7 @@ class AssistantService {
     String? error,
     String? actionLabel,
     String? actionType,
+    List<Map<String, dynamic>> toolActions = const [],
   }) async {
     if (!isAndroid) return;
     try {
@@ -181,8 +182,21 @@ class AssistantService {
         'error': error,
         'actionLabel': actionLabel,
         'actionType': actionType,
+        'toolActions': toolActions,
       });
     } catch (_) {}
+  }
+
+  static Future<bool> openMainApp(String route) async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openMainApp', {
+            'route': route,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<void> stopForegroundService() async {

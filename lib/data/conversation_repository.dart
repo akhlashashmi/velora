@@ -2,9 +2,50 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
-import '../models/session_state.dart';
 import '../models/persona.dart';
+import '../models/session_state.dart';
 import 'database.dart';
+
+const String _kActionsEnvelopePrefix = '\u001EVELORA_ACTIONS_V1:';
+
+/// Encodes a turn's spoken text and optional tool-calling records into the
+/// existing `ConversationMessages.content` column with zero DB schema migration.
+/// Plain turns without tool actions are stored verbatim as plain text.
+String encodeStoredMessageContent(
+  String text, [
+  List<AgentActionRecord> actions = const [],
+]) {
+  if (actions.isEmpty) return text;
+  final serialized = jsonEncode([for (final a in actions) a.toJson()]);
+  return '$text$_kActionsEnvelopePrefix$serialized';
+}
+
+/// Decodes a stored `ConversationMessages.content` string back into clean text
+/// and its chronological list of [AgentActionRecord] entries.
+({String text, List<AgentActionRecord> actions}) decodeStoredMessageContent(
+  String raw,
+) {
+  final markerIdx = raw.lastIndexOf(_kActionsEnvelopePrefix);
+  if (markerIdx < 0) {
+    return (text: raw, actions: const <AgentActionRecord>[]);
+  }
+  final textPart = raw.substring(0, markerIdx);
+  final jsonPart = raw.substring(markerIdx + _kActionsEnvelopePrefix.length);
+  try {
+    final decoded = jsonDecode(jsonPart);
+    if (decoded is List) {
+      final parsed = <AgentActionRecord>[
+        for (final item in decoded)
+          if (item is Map)
+            AgentActionRecord.fromJson(Map<String, dynamic>.from(item)),
+      ];
+      return (text: textPart, actions: parsed);
+    }
+  } catch (_) {
+    // Fall back safely if legacy/corrupted payload is encountered.
+  }
+  return (text: textPart, actions: const <AgentActionRecord>[]);
+}
 
 /// A saved conversation plus, while searching, the first turn that matched.
 class ConversationSummary {
@@ -25,18 +66,18 @@ class ConversationSummary {
   String get preview => conversation.preview;
 }
 
-/// Turns stored rows back into the transcript model used by the live session
-/// and the export service.
+/// Turns stored rows back into the transcript model used by the live session,
+/// the history detail view, and the export service—including saved tool calls.
 List<TranscriptEntry> toTranscriptEntries(List<ConversationMessage> messages) {
-  return messages
-      .map(
-        (m) => TranscriptEntry(
-          speaker: m.speaker,
-          text: m.content,
-          timestamp: m.timestamp,
-        ),
-      )
-      .toList();
+  return messages.map((m) {
+    final decoded = decodeStoredMessageContent(m.content);
+    return TranscriptEntry(
+      speaker: m.speaker,
+      text: decoded.text,
+      timestamp: m.timestamp,
+      actions: decoded.actions,
+    );
+  }).toList();
 }
 
 /// Reads and writes persisted conversation history.
@@ -118,7 +159,9 @@ class ConversationRepository {
     required String content,
     required DateTime timestamp,
     required int sequence,
+    List<AgentActionRecord> actions = const [],
   }) async {
+    final encoded = encodeStoredMessageContent(content, actions);
     final id = await _db
         .into(_db.conversationMessages)
         .insert(
@@ -126,7 +169,7 @@ class ConversationRepository {
             conversationId: conversationId,
             sequence: sequence,
             speaker: speaker,
-            content: content,
+            content: encoded,
             timestamp: timestamp,
           ),
         );
@@ -134,17 +177,20 @@ class ConversationRepository {
     return id;
   }
 
-  /// Replaces the text of an existing turn.
+  /// Replaces the text (and optional tool action records) of an existing turn.
   ///
-  /// Live transcripts arrive as incremental fragments for a turn, so the row
-  /// created when a turn starts is rewritten in place as more text arrives.
+  /// Live transcripts and tool status updates arrive incrementally for a turn,
+  /// so the row created when a turn starts is rewritten in place as more text
+  /// or tool outcomes arrive.
   Future<void> updateMessageContent({
     required int messageId,
     required String content,
+    List<AgentActionRecord> actions = const [],
   }) async {
+    final encoded = encodeStoredMessageContent(content, actions);
     await (_db.update(_db.conversationMessages)
           ..where((m) => m.id.equals(messageId)))
-        .write(ConversationMessagesCompanion(content: Value(content)));
+        .write(ConversationMessagesCompanion(content: Value(encoded)));
   }
 
   /// Reopens a saved chat for another call without changing its first-call metadata.
@@ -224,10 +270,17 @@ class ConversationRepository {
         final conversation = row.readTable(_db.conversations);
         if (byConversation.containsKey(conversation.id)) continue;
         final message = row.readTable(_db.conversationMessages);
+        final decoded = decodeStoredMessageContent(message.content);
+        final cleanText = decoded.text.trim().isNotEmpty
+            ? decoded.text
+            : (decoded.actions.isNotEmpty
+                ? decoded.actions.first.summary
+                : '');
         byConversation[conversation.id] = ConversationSummary(
           conversation: conversation,
-          matchSnippet: _snippet(message.content, trimmed),
+          matchSnippet: _snippet(cleanText, trimmed),
         );
+        if (limit != null && byConversation.length >= limit) break;
       }
       return byConversation.values.toList();
     });
@@ -289,11 +342,18 @@ class ConversationRepository {
   /// the user's first question.
   static String _previewFor(List<ConversationMessage> messages) {
     if (messages.isEmpty) return '';
+    String extractText(ConversationMessage m) {
+      final decoded = decodeStoredMessageContent(m.content);
+      if (decoded.text.trim().isNotEmpty) return decoded.text;
+      if (decoded.actions.isNotEmpty) return decoded.actions.first.summary;
+      return '';
+    }
+
     final opening = messages.firstWhere(
-      (m) => m.speaker == Speaker.assistant,
+      (m) => m.speaker == Speaker.assistant && extractText(m).isNotEmpty,
       orElse: () => messages.first,
     );
-    return _collapse(opening.content);
+    return _collapse(extractText(opening));
   }
 
   static String _collapse(String text) {

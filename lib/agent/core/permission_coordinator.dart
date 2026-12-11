@@ -10,12 +10,16 @@ class ToolPermissionStatus {
   final bool notificationsGranted;
   final bool exactAlarmsGranted;
   final bool clockAppAvailable;
+  final bool contactsGranted;
+  final bool whatsappAvailable;
 
   const ToolPermissionStatus({
     this.supported = false,
     this.notificationsGranted = false,
     this.exactAlarmsGranted = false,
     this.clockAppAvailable = false,
+    this.contactsGranted = false,
+    this.whatsappAvailable = false,
   });
 
   bool get remindersReady => notificationsGranted && exactAlarmsGranted;
@@ -26,6 +30,29 @@ class ToolPermissionStatus {
       notificationsGranted: map['notificationsGranted'] == true,
       exactAlarmsGranted: map['exactAlarmsGranted'] == true,
       clockAppAvailable: map['clockAppAvailable'] == true,
+      contactsGranted: map['contactsGranted'] == true,
+      whatsappAvailable: map['whatsappAvailable'] == true,
+    );
+  }
+}
+
+/// Outcome reported by Android when launching Phone, WhatsApp, SMS, or Email intents.
+class CommunicationLaunchResult {
+  final bool ok;
+  final String? errorCode;
+  final String message;
+
+  const CommunicationLaunchResult({
+    required this.ok,
+    this.errorCode,
+    required this.message,
+  });
+
+  factory CommunicationLaunchResult.fromMap(Map<dynamic, dynamic> map) {
+    return CommunicationLaunchResult(
+      ok: map['ok'] == true,
+      errorCode: map['errorCode'] as String?,
+      message: (map['message'] as String?) ?? '',
     );
   }
 }
@@ -64,6 +91,10 @@ abstract class NativeToolBridge {
   Future<ToolPermissionStatus> getPermissionsStatus();
   Future<bool> requestNotificationPermission();
   Future<bool> requestExactAlarmPermission();
+  Future<bool> requestContactsPermission();
+  Future<bool> openAppSettings();
+  Future<bool> sendTestNotification();
+  Future<bool> scheduleTestReminder({int delaySeconds = 10});
 
   Future<SystemAlarmLaunchResult> setSystemAlarm({
     required int hour,
@@ -86,6 +117,31 @@ abstract class NativeToolBridge {
   Future<void> cancelReminderAlarm(int reminderId);
 
   Future<void> syncScheduledReminders(List<Map<String, dynamic>> reminders);
+
+  Future<List<Map<String, dynamic>>> drainPendingReminderEvents();
+
+  Future<List<Map<String, dynamic>>> searchContacts(
+    String query, {
+    int limit = 5,
+  });
+
+  Future<CommunicationLaunchResult> openDialer(String phoneNumber);
+
+  Future<CommunicationLaunchResult> composeSms({
+    required String phoneNumber,
+    required String message,
+  });
+
+  Future<CommunicationLaunchResult> composeWhatsApp({
+    required String phoneNumber,
+    required String message,
+  });
+
+  Future<CommunicationLaunchResult> composeEmail({
+    required String to,
+    required String subject,
+    required String body,
+  });
 }
 
 class MethodChannelNativeToolBridge implements NativeToolBridge {
@@ -132,6 +188,52 @@ class MethodChannelNativeToolBridge implements NativeToolBridge {
     if (!isSupported) return false;
     try {
       return await _channel.invokeMethod<bool>('requestExactAlarmPermission') ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> requestContactsPermission() async {
+    if (!isSupported) return false;
+    try {
+      return await _assistantChannel.invokeMethod<bool>(
+            'requestContactsPermission',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> openAppSettings() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openAppSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> sendTestNotification() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('sendTestNotification') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> scheduleTestReminder({int delaySeconds = 10}) async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('scheduleTestReminder', {
+            'delaySeconds': delaySeconds,
+          }) ??
           false;
     } catch (_) {
       return false;
@@ -255,6 +357,114 @@ class MethodChannelNativeToolBridge implements NativeToolBridge {
       });
     } catch (_) {}
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> drainPendingReminderEvents() async {
+    if (!isSupported) return const [];
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>(
+        'drainPendingReminderEvents',
+      );
+      if (raw == null) return const [];
+      return [
+        for (final item in raw)
+          if (item is Map) Map<String, dynamic>.from(item),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> searchContacts(
+    String query, {
+    int limit = 5,
+  }) async {
+    if (!isSupported) return const [];
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>('searchContacts', {
+        'query': query,
+        'limit': limit,
+      });
+      if (raw == null) return const [];
+      return [
+        for (final item in raw)
+          if (item is Map) Map<String, dynamic>.from(item),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<CommunicationLaunchResult> _invokeComm(
+    String method,
+    Map<String, dynamic> args,
+    String fallbackError,
+  ) async {
+    if (!isSupported) {
+      return const CommunicationLaunchResult(
+        ok: false,
+        errorCode: 'UNSUPPORTED_PLATFORM',
+        message: 'This communication action is only supported on Android.',
+      );
+    }
+    try {
+      final map = await _channel.invokeMapMethod<dynamic, dynamic>(method, args);
+      if (map == null) {
+        return CommunicationLaunchResult(
+          ok: false,
+          errorCode: 'BRIDGE_ERROR',
+          message: fallbackError,
+        );
+      }
+      return CommunicationLaunchResult.fromMap(map);
+    } on PlatformException catch (e) {
+      return CommunicationLaunchResult(
+        ok: false,
+        errorCode: e.code,
+        message: e.message ?? fallbackError,
+      );
+    }
+  }
+
+  @override
+  Future<CommunicationLaunchResult> openDialer(String phoneNumber) =>
+      _invokeComm(
+        'openDialer',
+        {'phoneNumber': phoneNumber},
+        'Could not open the Phone dialer.',
+      );
+
+  @override
+  Future<CommunicationLaunchResult> composeSms({
+    required String phoneNumber,
+    required String message,
+  }) => _invokeComm(
+    'composeSms',
+    {'phoneNumber': phoneNumber, 'message': message},
+    'Could not open Messages.',
+  );
+
+  @override
+  Future<CommunicationLaunchResult> composeWhatsApp({
+    required String phoneNumber,
+    required String message,
+  }) => _invokeComm(
+    'composeWhatsApp',
+    {'phoneNumber': phoneNumber, 'message': message},
+    'Could not open WhatsApp.',
+  );
+
+  @override
+  Future<CommunicationLaunchResult> composeEmail({
+    required String to,
+    required String subject,
+    required String body,
+  }) => _invokeComm(
+    'composeEmail',
+    {'to': to, 'subject': subject, 'body': body},
+    'Could not open your Email app.',
+  );
 }
 
 /// Evaluates permission prerequisites before executing OS-level tools.
@@ -271,9 +481,21 @@ class PermissionCoordinator {
   Future<bool> requestExactAlarmPermission() =>
       bridge.requestExactAlarmPermission();
 
+  Future<bool> requestContactsPermission() =>
+      bridge.requestContactsPermission();
+
+  Future<bool> openAppSettings() => bridge.openAppSettings();
+
+  Future<bool> sendTestNotification() => bridge.sendTestNotification();
+
+  Future<bool> scheduleTestReminder({int delaySeconds = 10}) =>
+      bridge.scheduleTestReminder(delaySeconds: delaySeconds);
+
   /// Checks [requiredPermissions] and returns `null` when satisfied, or an
   /// actionable [ToolResult] explaining what permission needs user approval.
-  Future<ToolResult?> checkPermissions(List<ToolPermission> requiredPermissions) async {
+  Future<ToolResult?> checkPermissions(
+    List<ToolPermission> requiredPermissions,
+  ) async {
     if (requiredPermissions.isEmpty) return null;
     if (!bridge.isSupported) {
       return ToolResult.error(
@@ -313,6 +535,18 @@ class PermissionCoordinator {
         errorCode: 'NO_CLOCK_APP',
         message:
             'No compatible Clock/Alarm application was found on this device.',
+      );
+    }
+    if (requiredPermissions.contains(ToolPermission.contacts) &&
+        !status.contactsGranted) {
+      return ToolResult.error(
+        errorCode: 'CONTACTS_PERMISSION_REQUIRED',
+        requiredActionType: 'contactsPermission',
+        requiredActionLabel: 'Allow contacts',
+        message:
+            'Contacts permission is required to look up phone numbers or emails by name.',
+        hint:
+            'Ask the user to tap Allow contacts so Velora can look up the person in their contacts.',
       );
     }
     return null;

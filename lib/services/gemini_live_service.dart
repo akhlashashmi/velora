@@ -33,7 +33,7 @@ class GeminiLiveService {
   static const int _maxReconnects = 20;
 
   static const String defaultSystemPrompt =
-      'You are a friendly voice assistant on a live phone call. '
+      'You are Velora, a friendly voice assistant inside the Velora app on a live voice call. '
       'Answer exactly what the user just asked, in one to three short spoken '
       'sentences. Be direct and conversational: no lists, no markdown, no '
       'emojis. If the audio is unclear or you did not hear a real question, '
@@ -240,15 +240,46 @@ class GeminiLiveService {
     final String serverPart = _lastServerError == null
         ? ''
         : ' | server said: $_lastServerError';
-    final bool fatal = code == 1007 || code == 1008;
+    final String combined = '$reason ${_lastServerError ?? ''}'.toLowerCase();
+    final bool isQuotaOrAuth = _isNonRetriableCloseReason(combined);
+    final bool fatal = code == 1007 || code == 1008 || isQuotaOrAuth;
     _handleDisconnect(
       gen,
       'Connection closed (code $code$reasonPart)$serverPart',
       fatal: fatal,
+      allowResumeRetry: !isQuotaOrAuth,
     );
   }
 
-  void _handleDisconnect(int gen, String reason, {bool fatal = false}) {
+  bool _isNonRetriableCloseReason(String lower) {
+    const fatalHints = <String>[
+      'quota',
+      'billing',
+      'resource_exhausted',
+      'rate limit',
+      'too many requests',
+      '429',
+      'api key',
+      'api_key',
+      'unauthenticated',
+      'unauthorized',
+      'permission denied',
+      'permission_denied',
+      '401',
+      '403',
+      'model not found',
+      'not found for api version',
+      'not supported for bidigeneratecontent',
+    ];
+    return fatalHints.any(lower.contains);
+  }
+
+  void _handleDisconnect(
+    int gen,
+    String reason, {
+    bool fatal = false,
+    bool allowResumeRetry = true,
+  }) {
     if (gen != _generation || _disposed) return;
     _generation++;
     _cancelTimers();
@@ -260,7 +291,7 @@ class GeminiLiveService {
       return;
     }
 
-    if (fatal && _resumeHandle != null) {
+    if (fatal && allowResumeRetry && _resumeHandle != null) {
       AppLogger.log(
         'GeminiLive',
         'Dropping session-resumption handle and retrying.',
@@ -496,6 +527,26 @@ class GeminiLiveService {
     AppLogger.log('GeminiLive', 'Sending text: "$text"');
     return _sendJson(<String, dynamic>{
       'realtimeInput': <String, dynamic>{'text': text},
+    });
+  }
+
+  /// Sends a silent system/context note into the live session (e.g. when the user
+  /// confirms or cancels an action via UI tap) without adding a fake user transcript.
+  bool sendClientContextNote(String note, {bool requestReply = true}) {
+    if (!_isSetupComplete || note.trim().isEmpty) return false;
+    AppLogger.log('GeminiLive', 'Sending clientContextNote: "$note"');
+    return _sendJson(<String, dynamic>{
+      'clientContent': <String, dynamic>{
+        'turns': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'role': 'user',
+            'parts': <Map<String, dynamic>>[
+              <String, dynamic>{'text': note},
+            ],
+          },
+        ],
+        'turnComplete': requestReply,
+      },
     });
   }
 

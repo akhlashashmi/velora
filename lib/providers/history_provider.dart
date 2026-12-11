@@ -24,6 +24,14 @@ final conversationHistoryProvider =
       .watchConversations(query: query);
 });
 
+/// Paginated conversation history supporting optional full-text search query.
+final paginatedConversationHistoryProvider = StreamProvider.family<
+    List<ConversationSummary>, ({String query, int limit})>((ref, args) {
+  return ref
+      .watch(conversationRepositoryProvider)
+      .watchConversations(query: args.query, limit: args.limit);
+});
+
 /// Paginated recent conversations for the home drawer, keeping the previous
 /// page visible while loading more so the drawer never flashes a spinner.
 final paginatedDrawerConversationsProvider =

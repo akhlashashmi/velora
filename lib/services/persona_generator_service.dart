@@ -261,6 +261,9 @@ class PersonaGeneratorService {
     buffer.writeln(
       '   - STRICT SPOKEN RULES: Never use markdown headers, asterisks (*actions*), bullet lists, code blocks, or emojis. Write solely in natural spoken conversational language.',
     );
+    buffer.writeln(
+      '   - IDENTITY FIDELITY: Explicitly anchor the persona to the exact "name" field inside the Velora app. NEVER write any Gemini voice catalog name (e.g. Ursa, Puck, Aoede, Charon) as the persona\'s name and NEVER tell the persona to identify as Gemini.',
+    );
     buffer.writeln('3. NAME & DESCRIPTION:');
     buffer.writeln(
       '   - "name": Crisp, evocative name (2-4 words, e.g. "Captain Redbeard", "Dr. Nova Vance", "Zen Master Bodhi").',

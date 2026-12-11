@@ -27,18 +27,23 @@ Map<String, dynamic> _reminderJson(Reminder r) => {
       'id': r.id,
       'title': r.title,
       'notes': r.notes,
-      'triggerAtIso': r.triggerAt.toLocal().toIso8601String(),
-      'formattedTime': _formatReminderTime(r.triggerAt),
+      'kind': r.hasAlert ? 'reminder' : 'task',
+      'hasAlert': r.hasAlert,
+      if (r.hasAlert) 'triggerAtIso': r.triggerAt.toLocal().toIso8601String(),
+      'formattedTime':
+          r.hasAlert ? _formatReminderTime(r.triggerAt) : 'No alert (task)',
       'repeatRule': r.repeatRule.name,
       'status': r.status.name,
     };
 
-DateTime? _parseTriggerIso(String raw) {
+DateTime? _parseTriggerIso(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return null;
   final parsed = DateTime.tryParse(raw.trim());
   return parsed?.toLocal();
 }
 
-/// Schedules an exact notification reminder persisted in Drift + Android AlarmManager.
+/// Creates either a timed reminder (with OS notification) or a reference-only
+/// task (no notification) in Velora's unified Tasks & Reminders list.
 class CreateReminderTool extends AgentTool {
   CreateReminderTool(this._repo);
 
@@ -48,61 +53,56 @@ class CreateReminderTool extends AgentTool {
   String get name => 'create_reminder';
 
   @override
-  String get displayName => 'Create Reminder';
+  String get displayName => 'Create Task or Reminder';
 
   @override
   String get category => 'productivity';
 
   @override
   String get description =>
-      'Creates and schedules a reminder notification at a specific local date and time (e.g., tomorrow at 11:00 AM to pay a bill). '
-      'Always resolve the target ISO-8601 timestamp accurately using get_current_datetime first if relative time was given.';
+      'Saves a task or timed reminder in Velora. Include triggerAtIso for a timed notification alert '
+      '(always call get_current_datetime first for relative times), or omit triggerAtIso to save a reference-only task without an alert.';
 
   @override
   ToolSafetyTier get safetyTier => ToolSafetyTier.localMutation;
-
-  @override
-  List<ToolPermission> get requiredPermissions => const [
-        ToolPermission.notifications,
-        ToolPermission.exactAlarms,
-      ];
 
   @override
   Map<String, ToolParamSpec> get parameters => const {
         'title': ToolParamSpec(
           type: 'string',
           required: true,
-          description: 'Clear reminder title, e.g. "Pay the electricity bill".',
+          description:
+              'Clear task or reminder title, e.g. "Pay the electricity bill".',
         ),
         'triggerAtIso': ToolParamSpec(
           type: 'string',
-          required: true,
+          required: false,
           description:
-              'Future local date-time in ISO-8601 format, e.g. "2026-12-09T11:00:00".',
+              'Optional future local date-time in ISO-8601 format (e.g. "2026-12-09T11:00:00"). Omit for a task with no alert.',
         ),
         'notes': ToolParamSpec(
           type: 'string',
           required: false,
-          description: 'Optional extra details for the reminder notification.',
+          description: 'Optional extra details or checklist notes.',
         ),
         'repeatRule': ToolParamSpec(
           type: 'string',
           required: false,
           enumValues: ['none', 'daily', 'weekly'],
-          description: 'Optional recurrence interval: none, daily, or weekly.',
+          description:
+              'Optional recurrence interval for timed reminders: none, daily, or weekly.',
         ),
       };
 
   @override
-  Future<ToolResult> execute(
-    ToolInvocation invocation,
+  ToolResult? preflightValidate(
+    Map<String, dynamic> validatedArgs,
     AgentContext context,
-  ) async {
-    final title = invocation.args['title'] as String;
-    final rawIso = invocation.args['triggerAtIso'] as String;
-    final notes = (invocation.args['notes'] as String?) ?? '';
-    final repeatRule = _parseRepeatRule(invocation.args['repeatRule'] as String?);
-
+  ) {
+    final rawIso = validatedArgs['triggerAtIso'] as String?;
+    if (rawIso == null || rawIso.trim().isEmpty) {
+      return null; // Reference-only task: no timestamp validation required.
+    }
     final triggerAt = _parseTriggerIso(rawIso);
     if (triggerAt == null) {
       return ToolResult.error(
@@ -112,7 +112,6 @@ class CreateReminderTool extends AgentTool {
         hint: 'Pass local ISO-8601 format like YYYY-MM-DDTHH:MM:SS.',
       );
     }
-
     final now = context.now().toLocal();
     if (!triggerAt.isAfter(now)) {
       return ToolResult.error(
@@ -120,14 +119,61 @@ class CreateReminderTool extends AgentTool {
         retryable: true,
         message:
             'The time ${_formatReminderTime(triggerAt)} is already in the past (current time is ${_formatReminderTime(now)}).',
-        hint: 'Calculate the upcoming future timestamp and call create_reminder again.',
+        hint:
+            'Calculate the upcoming future timestamp and call create_reminder again.',
       );
     }
+    return null;
+  }
+
+  @override
+  ToolConfirmationPreview buildConfirmationPreview(
+    Map<String, dynamic> validatedArgs,
+  ) {
+    final title = validatedArgs['title'] as String;
+    final rawIso = validatedArgs['triggerAtIso'] as String?;
+    final triggerAt = _parseTriggerIso(rawIso);
+    if (triggerAt == null) {
+      return ToolConfirmationPreview(
+        title: title,
+        subtitle: 'Task · No alert',
+        summary: 'Save task "$title" (without a reminder alert)',
+      );
+    }
+    final repeat = _parseRepeatRule(validatedArgs['repeatRule'] as String?);
+    final timeStr = _formatReminderTime(triggerAt);
+    final repeatSuffix = repeat == ReminderRepeatRule.none
+        ? ''
+        : ' · Repeats ${repeat.name}';
+    return ToolConfirmationPreview(
+      title: title,
+      subtitle: '$timeStr$repeatSuffix',
+      summary:
+          'Create reminder "$title" for $timeStr${repeat == ReminderRepeatRule.none ? '' : ' (repeating ${repeat.name})'}',
+    );
+  }
+
+  @override
+  Future<ToolResult> execute(
+    ToolInvocation invocation,
+    AgentContext context,
+  ) async {
+    final title = invocation.args['title'] as String;
+    final rawIso = invocation.args['triggerAtIso'] as String?;
+    final notes = (invocation.args['notes'] as String?) ?? '';
+    final repeatRule =
+        _parseRepeatRule(invocation.args['repeatRule'] as String?);
+
+    final preflight = preflightValidate(invocation.args, context);
+    if (preflight != null) return preflight;
+
+    final triggerAt = _parseTriggerIso(rawIso);
+    final now = context.now().toLocal();
 
     if (context.cancellationToken.isCancelled) {
       return ToolResult.error(
         errorCode: 'CANCELLED',
-        message: 'Reminder creation was cancelled.',
+        message: 'Task creation was cancelled.',
       );
     }
 
@@ -140,6 +186,22 @@ class CreateReminderTool extends AgentTool {
       now: now,
     );
 
+    if (triggerAt == null) {
+      return ToolResult.success(
+        data: {
+          'reminder': _reminderJson(outcome.reminder),
+          if (outcome.deduplicated) 'alreadyExisted': true,
+        },
+        userMessage: outcome.deduplicated
+            ? 'Task "$title" is already saved.'
+            : 'Saved task "$title" without an alert.',
+        uiCardTitle: title,
+        uiCardSubtitle: outcome.deduplicated
+            ? 'Task already saved · No alert'
+            : 'Task saved · No alert',
+      );
+    }
+
     if (outcome.permissionError != null) {
       final err = outcome.permissionError!;
       return ToolResult.error(
@@ -151,6 +213,7 @@ class CreateReminderTool extends AgentTool {
         data: {
           'reminder': _reminderJson(outcome.reminder),
           'savedPendingPermission': true,
+          if (outcome.deduplicated) 'alreadyExisted': true,
         },
         uiCardTitle: 'Permission needed: $title',
         uiCardSubtitle: _formatReminderTime(triggerAt),
@@ -158,16 +221,22 @@ class CreateReminderTool extends AgentTool {
     }
 
     return ToolResult.success(
-      data: {'reminder': _reminderJson(outcome.reminder)},
-      userMessage:
-          'Reminder "$title" scheduled for ${_formatReminderTime(triggerAt)}.',
+      data: {
+        'reminder': _reminderJson(outcome.reminder),
+        if (outcome.deduplicated) 'alreadyExisted': true,
+      },
+      userMessage: outcome.deduplicated
+          ? 'Reminder "$title" is already scheduled for ${_formatReminderTime(triggerAt)}.'
+          : 'Reminder "$title" scheduled for ${_formatReminderTime(triggerAt)}.',
       uiCardTitle: title,
-      uiCardSubtitle: 'Reminder · ${_formatReminderTime(triggerAt)}',
+      uiCardSubtitle: outcome.deduplicated
+          ? 'Already set · ${_formatReminderTime(triggerAt)}'
+          : 'Reminder set · ${_formatReminderTime(triggerAt)}',
     );
   }
 }
 
-/// Lists saved reminders from local storage.
+/// Lists saved tasks and reminders from local storage.
 class ListRemindersTool extends AgentTool {
   ListRemindersTool(this._repo);
 
@@ -177,14 +246,14 @@ class ListRemindersTool extends AgentTool {
   String get name => 'list_reminders';
 
   @override
-  String get displayName => 'List Reminders';
+  String get displayName => 'List Tasks & Reminders';
 
   @override
   String get category => 'productivity';
 
   @override
   String get description =>
-      'Lists saved reminders ordered by time so you can read, verify, update, complete, or delete them.';
+      'Lists saved tasks and reminders so you can read, verify, update, complete, or delete them.';
 
   @override
   ToolSafetyTier get safetyTier => ToolSafetyTier.readOnly;
@@ -194,7 +263,7 @@ class ListRemindersTool extends AgentTool {
         'includeCompleted': ToolParamSpec(
           type: 'boolean',
           required: false,
-          description: 'If true, includes completed reminders as well.',
+          description: 'If true, includes completed items as well.',
         ),
       };
 
@@ -213,15 +282,15 @@ class ListRemindersTool extends AgentTool {
         'reminders': [for (final r in items) _reminderJson(r)],
       },
       userMessage: items.isEmpty
-          ? 'No active reminders found.'
-          : 'Found ${items.length} reminder(s).',
-      uiCardTitle: 'Reminders',
-      uiCardSubtitle: '${items.length} reminder(s)',
+          ? 'No active tasks or reminders found.'
+          : 'Found ${items.length} item(s).',
+      uiCardTitle: 'Tasks & Reminders',
+      uiCardSubtitle: '${items.length} item(s)',
     );
   }
 }
 
-/// Updates an existing reminder's title, time, notes, or recurrence.
+/// Updates an existing task or reminder's title, time, alert status, notes, or recurrence.
 class UpdateReminderTool extends AgentTool {
   UpdateReminderTool(this._repo);
 
@@ -231,24 +300,18 @@ class UpdateReminderTool extends AgentTool {
   String get name => 'update_reminder';
 
   @override
-  String get displayName => 'Update Reminder';
+  String get displayName => 'Update Task or Reminder';
 
   @override
   String get category => 'productivity';
 
   @override
   String get description =>
-      'Updates an existing reminder\'s time, title, notes, or repeat rule by ID. '
-      'Call list_reminders first if you do not have the reminder ID.';
+      'Updates an existing task or reminder by ID (title, time, notes, repeat rule, or removing its alert). '
+      'Call list_reminders first if you do not have the item ID.';
 
   @override
   ToolSafetyTier get safetyTier => ToolSafetyTier.localMutation;
-
-  @override
-  List<ToolPermission> get requiredPermissions => const [
-        ToolPermission.notifications,
-        ToolPermission.exactAlarms,
-      ];
 
   @override
   Map<String, ToolParamSpec> get parameters => const {
@@ -256,7 +319,7 @@ class UpdateReminderTool extends AgentTool {
           type: 'integer',
           required: true,
           minInt: 1,
-          description: 'Numeric ID of the reminder to update.',
+          description: 'Numeric ID of the task or reminder to update.',
         ),
         'title': ToolParamSpec(
           type: 'string',
@@ -266,7 +329,13 @@ class UpdateReminderTool extends AgentTool {
         'triggerAtIso': ToolParamSpec(
           type: 'string',
           required: false,
-          description: 'Updated future ISO-8601 date-time.',
+          description: 'Updated future ISO-8601 date-time to schedule an alert.',
+        ),
+        'clearAlert': ToolParamSpec(
+          type: 'boolean',
+          required: false,
+          description:
+              'Set true to remove the timed alert and keep this item as a reference task.',
         ),
         'notes': ToolParamSpec(
           type: 'string',
@@ -282,37 +351,73 @@ class UpdateReminderTool extends AgentTool {
       };
 
   @override
+  ToolResult? preflightValidate(
+    Map<String, dynamic> validatedArgs,
+    AgentContext context,
+  ) {
+    final rawIso = validatedArgs['triggerAtIso'] as String?;
+    if (rawIso == null || rawIso.trim().isEmpty) return null;
+    final nextTrigger = _parseTriggerIso(rawIso);
+    if (nextTrigger == null) {
+      return ToolResult.error(
+        errorCode: 'INVALID_TIMESTAMP',
+        retryable: true,
+        message: 'Could not parse "$rawIso" as an ISO-8601 date-time.',
+      );
+    }
+    if (!nextTrigger.isAfter(context.now().toLocal())) {
+      return ToolResult.error(
+        errorCode: 'PAST_TIMESTAMP',
+        retryable: true,
+        message: 'Updated trigger time must be in the future.',
+      );
+    }
+    return null;
+  }
+
+  @override
+  ToolConfirmationPreview buildConfirmationPreview(
+    Map<String, dynamic> validatedArgs,
+  ) {
+    final id = validatedArgs['id'] as int;
+    final title = validatedArgs['title'] as String?;
+    final clearAlert = validatedArgs['clearAlert'] == true;
+    final rawIso = validatedArgs['triggerAtIso'] as String?;
+    final triggerAt = _parseTriggerIso(rawIso);
+    final timeStr = clearAlert
+        ? 'Remove alert (task only)'
+        : (triggerAt != null ? _formatReminderTime(triggerAt) : null);
+    final details = [
+      if (title != null && title.isNotEmpty) '"$title"',
+      ?timeStr,
+    ].join(' · ');
+    return ToolConfirmationPreview(
+      title: title ?? 'Update item #$id',
+      subtitle: details.isEmpty ? 'Update item #$id' : details,
+      summary: 'Update item #$id${details.isEmpty ? '' : ' to $details'}',
+    );
+  }
+
+  @override
   Future<ToolResult> execute(
     ToolInvocation invocation,
     AgentContext context,
   ) async {
     final id = invocation.args['id'] as int;
+    final preflight = preflightValidate(invocation.args, context);
+    if (preflight != null) return preflight;
+
     final rawIso = invocation.args['triggerAtIso'] as String?;
-    DateTime? nextTrigger;
+    final clearAlert = invocation.args['clearAlert'] == true;
+    final nextTrigger = _parseTriggerIso(rawIso);
     final now = context.now().toLocal();
-    if (rawIso != null) {
-      nextTrigger = _parseTriggerIso(rawIso);
-      if (nextTrigger == null) {
-        return ToolResult.error(
-          errorCode: 'INVALID_TIMESTAMP',
-          retryable: true,
-          message: 'Could not parse "$rawIso" as an ISO-8601 date-time.',
-        );
-      }
-      if (!nextTrigger.isAfter(now)) {
-        return ToolResult.error(
-          errorCode: 'PAST_TIMESTAMP',
-          retryable: true,
-          message: 'Updated trigger time must be in the future.',
-        );
-      }
-    }
 
     final outcome = await _repo.updateReminder(
       id: id,
       title: invocation.args['title'] as String?,
       notes: invocation.args['notes'] as String?,
       triggerAt: nextTrigger,
+      clearAlert: clearAlert,
       repeatRule: invocation.args['repeatRule'] != null
           ? _parseRepeatRule(invocation.args['repeatRule'] as String?)
           : null,
@@ -322,7 +427,7 @@ class UpdateReminderTool extends AgentTool {
     if (outcome == null) {
       return ToolResult.error(
         errorCode: 'NOT_FOUND',
-        message: 'No reminder exists with ID $id.',
+        message: 'No task or reminder exists with ID $id.',
       );
     }
 
@@ -333,24 +438,30 @@ class UpdateReminderTool extends AgentTool {
         requiredActionType: err.requiredActionType,
         requiredActionLabel: err.requiredActionLabel,
         message:
-            'Updated reminder "${outcome.reminder.title}", pending permission: ${err.userMessage}',
+            'Updated "${outcome.reminder.title}", pending permission: ${err.userMessage}',
         data: {'reminder': _reminderJson(outcome.reminder)},
         uiCardTitle: 'Permission needed: ${outcome.reminder.title}',
-        uiCardSubtitle: _formatReminderTime(outcome.reminder.triggerAt),
+        uiCardSubtitle: outcome.reminder.hasAlert
+            ? _formatReminderTime(outcome.reminder.triggerAt)
+            : 'Task · No alert',
       );
     }
 
+    final subtitle = outcome.reminder.hasAlert
+        ? _formatReminderTime(outcome.reminder.triggerAt)
+        : 'Task · No alert';
     return ToolResult.success(
       data: {'reminder': _reminderJson(outcome.reminder)},
-      userMessage:
-          'Updated reminder "${outcome.reminder.title}" for ${_formatReminderTime(outcome.reminder.triggerAt)}.',
+      userMessage: outcome.reminder.hasAlert
+          ? 'Updated "${outcome.reminder.title}" for $subtitle.'
+          : 'Updated task "${outcome.reminder.title}" (no alert).',
       uiCardTitle: 'Updated · ${outcome.reminder.title}',
-      uiCardSubtitle: _formatReminderTime(outcome.reminder.triggerAt),
+      uiCardSubtitle: subtitle,
     );
   }
 }
 
-/// Marks a reminder as completed and cancels its OS alarm.
+/// Marks a task or reminder as completed and cancels its OS alarm.
 class CompleteReminderTool extends AgentTool {
   CompleteReminderTool(this._repo);
 
@@ -360,14 +471,14 @@ class CompleteReminderTool extends AgentTool {
   String get name => 'complete_reminder';
 
   @override
-  String get displayName => 'Complete Reminder';
+  String get displayName => 'Complete Task or Reminder';
 
   @override
   String get category => 'productivity';
 
   @override
   String get description =>
-      'Marks a reminder complete by ID and cancels any pending alarm.';
+      'Marks a task or reminder complete by ID and cancels any pending alarm.';
 
   @override
   ToolSafetyTier get safetyTier => ToolSafetyTier.localMutation;
@@ -378,9 +489,21 @@ class CompleteReminderTool extends AgentTool {
           type: 'integer',
           required: true,
           minInt: 1,
-          description: 'Numeric ID of the reminder to mark complete.',
+          description: 'Numeric ID of the item to mark complete.',
         ),
       };
+
+  @override
+  ToolConfirmationPreview buildConfirmationPreview(
+    Map<String, dynamic> validatedArgs,
+  ) {
+    final id = validatedArgs['id'] as int;
+    return ToolConfirmationPreview(
+      title: 'Complete item #$id',
+      subtitle: 'Mark done and cancel any alert',
+      summary: 'Mark item #$id as completed',
+    );
+  }
 
   @override
   Future<ToolResult> execute(
@@ -392,7 +515,7 @@ class CompleteReminderTool extends AgentTool {
     if (completed == null) {
       return ToolResult.error(
         errorCode: 'NOT_FOUND',
-        message: 'No reminder exists with ID $id.',
+        message: 'No task or reminder exists with ID $id.',
       );
     }
     return ToolResult.success(
@@ -403,7 +526,7 @@ class CompleteReminderTool extends AgentTool {
   }
 }
 
-/// Deletes a reminder permanently and cancels its OS alarm.
+/// Deletes a task or reminder permanently and cancels its OS alarm.
 class DeleteReminderTool extends AgentTool {
   DeleteReminderTool(this._repo);
 
@@ -413,14 +536,14 @@ class DeleteReminderTool extends AgentTool {
   String get name => 'delete_reminder';
 
   @override
-  String get displayName => 'Delete Reminder';
+  String get displayName => 'Delete Task or Reminder';
 
   @override
   String get category => 'productivity';
 
   @override
   String get description =>
-      'Deletes a reminder by ID and cancels any scheduled alarm notification.';
+      'Deletes a task or reminder by ID and cancels any scheduled alarm notification.';
 
   @override
   ToolSafetyTier get safetyTier => ToolSafetyTier.localMutation;
@@ -431,9 +554,21 @@ class DeleteReminderTool extends AgentTool {
           type: 'integer',
           required: true,
           minInt: 1,
-          description: 'Numeric ID of the reminder to delete.',
+          description: 'Numeric ID of the item to delete.',
         ),
       };
+
+  @override
+  ToolConfirmationPreview buildConfirmationPreview(
+    Map<String, dynamic> validatedArgs,
+  ) {
+    final id = validatedArgs['id'] as int;
+    return ToolConfirmationPreview(
+      title: 'Delete item #$id',
+      subtitle: 'Remove permanently',
+      summary: 'Permanently delete item #$id',
+    );
+  }
 
   @override
   Future<ToolResult> execute(
@@ -445,13 +580,13 @@ class DeleteReminderTool extends AgentTool {
     if (!deleted) {
       return ToolResult.error(
         errorCode: 'NOT_FOUND',
-        message: 'No reminder exists with ID $id.',
+        message: 'No task or reminder exists with ID $id.',
       );
     }
     return ToolResult.success(
       data: {'deletedId': id},
-      userMessage: 'Reminder deleted.',
-      uiCardTitle: 'Deleted reminder #$id',
+      userMessage: 'Item deleted.',
+      uiCardTitle: 'Deleted item #$id',
     );
   }
 }

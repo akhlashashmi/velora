@@ -19,11 +19,18 @@ class AppSettings {
   /// never see an onboarding flash on startup.
   final bool hasSeenOnboarding;
 
+  /// Defaults to `true` before async settings finish loading so returning users
+  /// only see the one-time Agent update intro after settings finish loading.
+  final bool hasSeenAgentIntro;
+
   /// Enables agentic tool calling during live voice & text sessions.
   final bool agentToolsEnabled;
 
   /// Specific tool IDs disabled by the user.
   final List<String> disabledToolIds;
+
+  /// Per-tool confirmation mode overrides (`true` = Confirms, `false` = Auto).
+  final Map<String, bool> toolConfirmationOverrides;
 
   const AppSettings({
     this.apiKey,
@@ -35,8 +42,10 @@ class AppSettings {
     this.customPersonas = const [],
     this.conversationPersona,
     this.hasSeenOnboarding = true,
+    this.hasSeenAgentIntro = true,
     this.agentToolsEnabled = true,
     this.disabledToolIds = const [],
+    this.toolConfirmationOverrides = const {},
   });
 
   AppSettings copyWith({
@@ -50,8 +59,10 @@ class AppSettings {
     Persona? conversationPersona,
     bool clearConversationPersona = false,
     bool? hasSeenOnboarding,
+    bool? hasSeenAgentIntro,
     bool? agentToolsEnabled,
     List<String>? disabledToolIds,
+    Map<String, bool>? toolConfirmationOverrides,
   }) {
     return AppSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -65,8 +76,11 @@ class AppSettings {
           ? null
           : conversationPersona ?? this.conversationPersona,
       hasSeenOnboarding: hasSeenOnboarding ?? this.hasSeenOnboarding,
+      hasSeenAgentIntro: hasSeenAgentIntro ?? this.hasSeenAgentIntro,
       agentToolsEnabled: agentToolsEnabled ?? this.agentToolsEnabled,
       disabledToolIds: disabledToolIds ?? this.disabledToolIds,
+      toolConfirmationOverrides:
+          toolConfirmationOverrides ?? this.toolConfirmationOverrides,
     );
   }
 

@@ -65,6 +65,31 @@ class SetSystemAlarmTool extends AgentTool {
       };
 
   @override
+  ToolConfirmationPreview buildConfirmationPreview(
+    Map<String, dynamic> validatedArgs,
+  ) {
+    final hour = validatedArgs['hour'] as int;
+    final minute = validatedArgs['minute'] as int;
+    final label = validatedArgs['label'] as String?;
+    final rawDays = validatedArgs['days'] as List<dynamic>?;
+    final hour12 = hour % 12 == 0 ? 12 : hour % 12;
+    final amPm = hour >= 12 ? 'PM' : 'AM';
+    final formatted = '$hour12:${minute.toString().padLeft(2, '0')} $amPm';
+    final title = (label != null && label.isNotEmpty)
+        ? '$formatted · $label'
+        : 'Alarm · $formatted';
+    final daysStr = (rawDays != null && rawDays.isNotEmpty)
+        ? ' (${rawDays.join(', ')})'
+        : '';
+    return ToolConfirmationPreview(
+      title: title,
+      subtitle: 'System Clock$daysStr',
+      summary:
+          'Set system Clock alarm for $formatted${label != null && label.isNotEmpty ? ' labeled "$label"' : ''}$daysStr',
+    );
+  }
+
+  @override
   Future<ToolResult> execute(
     ToolInvocation invocation,
     AgentContext context,
@@ -94,7 +119,7 @@ class SetSystemAlarmTool extends AgentTool {
       minute: minute,
       label: label,
       days: androidDays,
-      skipUi: false,
+      skipUi: true,
     );
 
     final hour12 = hour % 12 == 0 ? 12 : hour % 12;
@@ -126,7 +151,7 @@ class SetSystemAlarmTool extends AgentTool {
       userMessage: outcome.message,
       uiCardTitle: outcome.fallbackNotificationPosted
           ? 'Confirm Alarm Notification'
-          : 'System Clock Alarm',
+          : 'Alarm set · System Clock',
       uiCardSubtitle: title,
     );
   }
@@ -151,6 +176,9 @@ class OpenSystemAlarmsTool extends AgentTool {
   ToolSafetyTier get safetyTier => ToolSafetyTier.externalLaunch;
 
   @override
+  bool get requiresConfirmation => false;
+
+  @override
   List<ToolPermission> get requiredPermissions =>
       const [ToolPermission.systemClockApp];
 
@@ -167,7 +195,8 @@ class OpenSystemAlarmsTool extends AgentTool {
     );
     if (permError != null) return permError;
 
-    final outcome = await context.permissionCoordinator.bridge.openSystemAlarms();
+    final outcome =
+        await context.permissionCoordinator.bridge.openSystemAlarms();
     if (!outcome.ok) {
       return ToolResult.error(
         errorCode: outcome.errorCode ?? 'OPEN_ALARMS_FAILED',

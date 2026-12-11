@@ -54,8 +54,9 @@ class ErrorService {
     if (lower.contains('resource_exhausted') ||
         lower.contains('rate limit') ||
         lower.contains('quota') ||
+        lower.contains('billing') ||
         lower.contains('429')) {
-      return 'Gemini API usage limit reached. Please wait a moment and try again.';
+      return 'Gemini API quota exceeded. Check your plan & billing details or switch models in Settings.';
     }
 
     // 4. Internet connectivity & DNS

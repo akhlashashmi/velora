@@ -8,9 +8,18 @@ import '../data/reminder_repository.dart';
 import '../providers/history_provider.dart';
 import 'core/permission_coordinator.dart';
 import 'core/tool_registry.dart';
+import 'tools/communication_tools.dart';
 import 'tools/datetime_tool.dart';
+import 'tools/end_conversation_tool.dart';
+import 'tools/exit_app_tool.dart';
+import 'tools/navigate_screen_tool.dart';
 import 'tools/reminder_tools.dart';
 import 'tools/system_alarm_tool.dart';
+import 'tools/web_search_tool.dart';
+
+/// Special built-in capability ID stored in `disabledToolIds` for Gemini Live
+/// Google Search grounding.
+const String kWebSearchToolId = 'web_search';
 
 final nativeToolBridgeProvider = Provider<NativeToolBridge>((ref) {
   return MethodChannelNativeToolBridge();
@@ -18,6 +27,18 @@ final nativeToolBridgeProvider = Provider<NativeToolBridge>((ref) {
 
 final permissionCoordinatorProvider = Provider<PermissionCoordinator>((ref) {
   return PermissionCoordinator(ref.watch(nativeToolBridgeProvider));
+});
+
+final endCallDispatcherProvider = Provider<EndCallDispatcher>((ref) {
+  return EndCallDispatcher();
+});
+
+final appExitDispatcherProvider = Provider<AppExitDispatcher>((ref) {
+  return AppExitDispatcher();
+});
+
+final appNavigationDispatcherProvider = Provider<AppNavigationDispatcher>((ref) {
+  return AppNavigationDispatcher();
 });
 
 final reminderRepositoryProvider = Provider<ReminderRepository>((ref) {
@@ -67,8 +88,13 @@ final toolPermissionStatusProvider =
 
 final toolRegistryProvider = Provider<ToolRegistry>((ref) {
   final reminders = ref.watch(reminderRepositoryProvider);
+  final endCallDispatcher = ref.watch(endCallDispatcherProvider);
+  final appExitDispatcher = ref.watch(appExitDispatcherProvider);
+  final navDispatcher = ref.watch(appNavigationDispatcherProvider);
   final registry = ToolRegistry();
   registry.registerAll([
+    NavigateToAppScreenTool(navDispatcher),
+    WebSearchTool(),
     GetCurrentDateTimeTool(),
     SetSystemAlarmTool(),
     OpenSystemAlarmsTool(),
@@ -77,6 +103,13 @@ final toolRegistryProvider = Provider<ToolRegistry>((ref) {
     UpdateReminderTool(reminders),
     CompleteReminderTool(reminders),
     DeleteReminderTool(reminders),
+    SearchContactsTool(),
+    CallContactTool(),
+    SendWhatsAppTool(),
+    SendSmsTool(),
+    SendEmailTool(),
+    EndConversationTool(endCallDispatcher),
+    ExitAppTool(appExitDispatcher),
   ]);
   return registry;
 });
